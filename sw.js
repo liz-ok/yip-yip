@@ -6,7 +6,7 @@
    - The app's own files: ask the network first so updates arrive, but only wait a moment.
      With a weak signal or none, the saved copy opens straight away.
    - Fonts: use the saved copy, refresh it quietly.                                          */
-const CACHE = 'yipyip-2db48ef300'; // publish_phone.py replaces this with a fingerprint of the files
+const CACHE = 'yipyip-55e7f99d4c'; // publish_phone.py replaces this with a fingerprint of the files
 const FONTS = 'yipyip-fonts';
 const SHELL = [
   './',

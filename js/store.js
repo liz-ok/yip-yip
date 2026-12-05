@@ -15,7 +15,7 @@
   YY.uid = (p = '') => p + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-5);
   const clone = (o) => JSON.parse(JSON.stringify(o));
 
-  const COLLECTIONS = ['odometer', 'services', 'schedule', 'problems', 'recalls', 'incidents', 'resources'];
+  const COLLECTIONS = ['odometer', 'services', 'schedule', 'problems', 'recalls', 'incidents', 'resources', 'fuel'];
 
   function fresh() {
     const s = clone(YY.seed);
@@ -206,6 +206,7 @@
       for (const e of p.events) if (U.num(e.miles) != null && e.date) out.push({ date: e.date, miles: +e.miles, source: `${p.code || p.title}: ${calc.eventType(e.type).label}`, kind: 'problem', id: p.id });
     }
     for (const i of s.incidents) if (U.num(i.miles) != null && i.date) out.push({ date: i.date, miles: +i.miles, source: i.title || 'Incident', kind: 'incident', id: i.id });
+    for (const f of s.fuel) if (U.num(f.miles) != null && f.date) out.push({ date: f.date, miles: +f.miles, source: f.station ? `Fill-up at ${f.station}` : 'Fill-up', kind: 'fuel', id: f.id });
     for (const st of s.car.story || []) if (U.num(st.miles) != null && st.date) out.push({ date: st.date, miles: +st.miles, source: st.title, kind: 'story', id: st.id });
     if (U.num(s.car.purchaseMiles) != null && s.car.purchaseDate) out.push({ date: s.car.purchaseDate, miles: +s.car.purchaseMiles, source: 'Bought the car', kind: 'car', id: 'purchase' });
     out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.miles - b.miles));
@@ -327,6 +328,115 @@
     return p.length ? 'Every ' + p.join(' or ') : 'No interval set';
   };
 
+  /* ---------- paperwork that runs out ---------- */
+  /** Insurance and registration, soonest first. status: overdue | soon | ok.
+      "soon" starts 30 days ahead for insurance and 60 for registration (when renewal notices usually arrive). */
+  calc.papers = function () {
+    const s = YY.state;
+    const today = U.today();
+    const out = [];
+    const add = (id, label, date, lead) => {
+      if (!date || !U.parse(date)) return;
+      const days = U.daysBetween(today, date);
+      out.push({ id, label, date, days, lead, status: days < 0 ? 'overdue' : days <= lead ? 'soon' : 'ok' });
+    };
+    add('insurance', 'Insurance', s.insurance.expires, 30);
+    add('registration', 'Registration', s.car.registrationDue, 60);
+    return out.sort((a, b) => a.days - b.days);
+  };
+  /** "Insurance renews Feb 22" / "Registration expired May 31" */
+  calc.paperText = (p) => `${p.label} ${p.days < 0 ? 'expired' : 'renews'} ${U.fmtDate(p.date, { month: 'short', day: 'numeric' })}`;
+
+  /* ---------- gas ---------- */
+  /** Every fill-up, oldest first, with what can be worked out for it, plus the totals. */
+  calc.fuel = function () {
+    const rows = YY.state.fuel
+      .filter((f) => f.date)
+      .map((f) => {
+        const gallons = U.num(f.gallons) || null;
+        const total = U.num(f.total);
+        return { f, gallons, total, miles: U.num(f.miles), price: gallons && total != null ? total / gallons : null, mpg: null, dist: null };
+      })
+      .sort((a, b) => (a.f.date < b.f.date ? -1 : a.f.date > b.f.date ? 1 : (a.miles || 0) - (b.miles || 0)));
+
+    // Miles per gallon, tank to tank: from one full tank to the next, counting any top-ups in between.
+    let from = null;
+    let used = 0;
+    let complete = true;
+    for (const r of rows) {
+      if (from != null) {
+        if (r.gallons) used += r.gallons;
+        else complete = false;
+      }
+      if (r.f.full !== 'no' && r.miles != null) {
+        if (from != null && complete && used > 0 && r.miles > from) {
+          r.dist = r.miles - from;
+          r.mpg = r.dist / used;
+        }
+        from = r.miles;
+        used = 0;
+        complete = true;
+      }
+    }
+
+    const today = U.today();
+    const sum = (list) => list.reduce((a, r) => a + (r.total || 0), 0);
+    const inMonth = (key) => rows.filter((r) => r.f.date.startsWith(key));
+    const months = [];
+    for (let i = 5; i >= 0; i--) {
+      const d = U.parse(today);
+      d.setDate(1);
+      d.setMonth(d.getMonth() - i);
+      const key = U.ymd(d).slice(0, 7);
+      const list = inMonth(key);
+      months.push({ key, label: d.toLocaleDateString('en-US', { month: 'short' }), total: sum(list), count: list.length });
+    }
+    const year = rows.filter((r) => r.f.date.startsWith(today.slice(0, 4)));
+    const tanks = rows.filter((r) => r.mpg);
+    const mpgOf = (list) => {
+      const gal = list.reduce((a, r) => a + r.dist / r.mpg, 0);
+      return gal ? list.reduce((a, r) => a + r.dist, 0) / gal : null;
+    };
+    const priced = rows.filter((r) => r.price);
+    const gallons = priced.reduce((a, r) => a + r.gallons, 0);
+    const avgPrice = gallons ? sum(priced) / gallons : null;
+    const mpg = mpgOf(tanks);
+    return {
+      rows,
+      months,
+      thisMonth: months[5],
+      lastMonth: months[4],
+      year: { key: today.slice(0, 4), total: sum(year), count: year.length },
+      all: { total: sum(rows), count: rows.length },
+      tanks: tanks.length,
+      mpg,
+      mpgRecent: tanks.length > 3 ? mpgOf(tanks.slice(-3)) : null,
+      lastPrice: priced.length ? priced[priced.length - 1].price : null,
+      avgPrice,
+      perMile: mpg && avgPrice ? avgPrice / mpg : null,
+    };
+  };
+  U.fmtPrice = (n) => (U.num(n) == null ? '' : '$' + Number(n).toFixed(2)); // a price per gallon
+
+  /* ---------- a problem's warning light ---------- */
+  /** Each time the light came on, oldest first, with the day it went off again when that was logged. */
+  calc.lightLog = function (p) {
+    const ev = p.events
+      .filter((e) => (e.type === 'light_on' || e.type === 'light_off') && e.date)
+      .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.type === b.type ? 0 : a.type === 'light_on' ? -1 : 1));
+    const spells = [];
+    for (const e of ev) {
+      const open = spells.length && spells[spells.length - 1].on && !spells[spells.length - 1].off ? spells[spells.length - 1] : null;
+      if (e.type === 'light_on') spells.push({ on: e, off: null });
+      else if (open) open.off = e;
+      else spells.push({ on: null, off: e }); // "went off" with no "came on" before it
+    }
+    const ons = spells.filter((x) => x.on);
+    const last = ons[ons.length - 1] || null;
+    const gap = ons.length > 1 ? Math.round(U.daysBetween(ons[0].on.date, last.on.date) / (ons.length - 1)) : null;
+    return { spells, count: ons.length, last, gap, open: !!(last && !last.off && spells[spells.length - 1] === last) };
+  };
+
   /* ---------- vocab ---------- */
   YY.SERVICE_TYPES = [
     { value: 'maintenance', label: 'Maintenance' },
@@ -384,6 +494,8 @@
       }
     for (const i of s.incidents) out.push({ date: i.date, miles: i.miles, icon: 'shield', title: i.title || i.type, sub: i.type, route: '#/insurance', tone: 'bad' });
     for (const o of s.odometer) out.push({ date: o.date, miles: o.miles, icon: 'gauge', title: 'Odometer check', sub: o.note || '', route: '#/mileage', tone: 'muted' });
+    for (const f of s.fuel)
+      out.push({ date: f.date, miles: f.miles, icon: 'fuel', title: `Fill-up${U.fmtMoney(f.total) ? ': ' + U.fmtMoney(f.total) : ''}`, sub: [U.num(f.gallons) ? `${U.num(f.gallons)} gal` : '', f.station].filter(Boolean).join(' · '), route: '#/gas', tone: 'muted' });
     out.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (b.miles || 0) - (a.miles || 0)));
     return limit ? out.slice(0, limit) : out;
   };
@@ -442,6 +554,11 @@
     return csv(rows);
   };
   ex.mileage = () => csv([['Date', 'Odometer (mi)', 'Source'], ...calc.readings().map((r) => [r.date, r.miles, r.source])]);
+  ex.fuel = () =>
+    csv([
+      ['Date', 'Odometer (mi)', 'Gallons', 'Price per gallon (USD)', 'Total (USD)', 'Filled the tank', 'Miles on that tank', 'MPG', 'Station', 'Note'],
+      ...calc.fuel().rows.map((r) => [r.f.date, r.f.miles, r.f.gallons, r.price ? r.price.toFixed(3) : '', r.f.total, r.f.full === 'no' ? 'No' : 'Yes', r.dist ?? '', r.mpg ? r.mpg.toFixed(1) : '', r.f.station, r.f.note]),
+    ]);
   ex.incidents = () =>
     csv([
       ['Date', 'Type', 'What happened', 'Where', 'Odometer (mi)', 'Other party', 'Police report #', 'Claim #', 'At fault', 'Out of pocket (USD)', 'Status', 'Details'],

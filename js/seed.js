@@ -95,6 +95,8 @@
 
     odometer: [],
 
+    fuel: [],
+
     services: [],
 
     /* Typical intervals. The car's own Maintenance Minder has the final say. */
@@ -160,8 +162,8 @@
     ],
 
     insurance: {
-      company: '', policyNumber: '', insured: '', effective: '', expires: '',
-      claimsPhone: '', roadsidePhone: '', agentName: '', agentPhone: '',
+      company: '', policyNumber: '', naic: '', insured: '', effective: '', expires: '',
+      claimsPhone: '', roadsidePhone: '', servicePhone: '', agentName: '', agentPhone: '',
       coverage: '', notes: '', cardFront: '', cardBack: '',
     },
 

@@ -98,6 +98,8 @@
     pin: '<path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/>',
     more: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
     refresh: '<path d="M3 12a9 9 0 0 1 15.74-6.26L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.74 6.26L3 16M3 21v-5h5"/>',
+    fuel: '<path d="M3 22h12M4 9h10M14 22V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v18M14 13h2a2 2 0 0 1 2 2v2a2 2 0 0 0 4 0V9.83a2 2 0 0 0-.59-1.42L18 5"/>',
+    bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
   };
   U.icon = (name, cls = '') =>
     `<svg class="ic ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
@@ -115,7 +117,9 @@
 
   /* ---------- form dialog ----------
      ui.form({ title, intro, fields, values, submitLabel, onSubmit(values), onDelete() })
-     field: { name, label, type, required, half, placeholder, hint, options, list, step, min, showIf: {field: value} }
+     field: { name, label, type, required, half, keep, placeholder, hint, options, list, step, min, showIf: {field: value} }
+     half: two to a row; add keep to stay two to a row on a phone as well (short numbers and dates)
+     focus: 'save' starts on the Save button (for forms that are fine as they open), so no keyboard pops up
      types: text | tel | url | date | number | textarea | select | segmented | checks
   */
   let listSeq = 0;
@@ -172,7 +176,7 @@
     }
     const show = f.showIf ? ` data-show-field="${Object.keys(f.showIf)[0]}" data-show-value="${esc(Object.values(f.showIf)[0])}"` : '';
     const labelFor = f.type === 'segmented' || f.type === 'checks' ? '' : ` for="${id}"`;
-    return `<div class="field${f.half ? ' half' : ''}"${show}>
+    return `<div class="field${f.half ? ' half' : ''}${f.keep ? ' keep' : ''}"${show}>
       <label${labelFor}>${esc(f.label)}${f.required ? '' : f.optionalMark === false ? '' : ''}</label>
       ${control}
       ${f.hint ? `<p class="hint">${f.hint}</p>` : ''}
@@ -197,7 +201,7 @@
     return out;
   }
 
-  ui.form = function ({ title, intro, fields, values = {}, submitLabel = 'Save', onSubmit, onDelete, deleteLabel = 'Delete' }) {
+  ui.form = function ({ title, intro, fields, values = {}, submitLabel = 'Save', onSubmit, onDelete, deleteLabel = 'Delete', focus }) {
     const dlg = document.getElementById('dlg');
     dlg.innerHTML = `<form class="form" method="dialog">
       <header class="dlg-head">
@@ -251,7 +255,7 @@
     dlg.showModal();
     // start typing in the first empty box (dates are prefilled, so they are skipped)
     const firstEmpty = [...form.querySelectorAll('input:not([type=radio]):not([type=checkbox]):not([type=date]), textarea')].find((el) => !el.value && !el.closest('[hidden]'));
-    if (firstEmpty) firstEmpty.focus();
+    if (firstEmpty && focus !== 'save') firstEmpty.focus();
     else form.querySelector('button[type=submit]').focus();
   };
 

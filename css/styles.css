@@ -493,6 +493,29 @@ a.tile:hover { border-color: var(--sky); }
 .recalls li > .pill { flex: none; }
 .rc-title .pill { vertical-align: .12em; }
 
+/* the warning-light log inside a problem: one problem, many dates */
+.lightlog { margin-top: 16px; padding: 14px 16px 16px; border: 1px solid var(--line); border-radius: var(--r-sm); }
+.ll-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.ll-head h3 { display: flex; align-items: center; gap: 8px; font-size: 1.05rem; }
+.ll-head h3 .ic { color: var(--bad); }
+.ll-head .actions { display: flex; flex-flow: row wrap; gap: 8px; width: auto; }
+.ll-sum { margin-top: 8px; color: var(--ink-2); max-width: 62ch; }
+.ll-sum strong { color: var(--ink); font: 600 1.15rem var(--font-display); }
+.ll-strip { margin: 18px 8px 2px; }
+.ll-track { position: relative; height: 22px; border-bottom: 2px solid var(--line); }
+.ll-track b { position: absolute; bottom: -2px; width: 2px; height: 8px; margin-left: -1px; background: var(--line); }
+.ll-track i { position: absolute; bottom: 2px; width: 10px; height: 10px; margin-left: -7px; border-radius: 50%; background: var(--bad); border: 2px solid var(--card); }
+.ll-span { position: absolute; bottom: 7px; height: 4px; border-radius: 2px; background: var(--bad); opacity: .35; }
+.ll-axis { position: relative; height: 18px; margin-top: 5px; color: var(--ink-2); font-size: .74rem; font-weight: 700; }
+.ll-axis span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+.ll-axis .now { right: 0; transform: none; }
+.ll-dates { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.ll-dates li { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; background: var(--card); }
+.ll-chip { min-height: 36px; padding: 6px 13px; border: 0; background: transparent; color: var(--ink); font: 700 .9rem var(--font-body); font-variant-numeric: tabular-nums; cursor: pointer; }
+.ll-chip:hover { background: var(--sky-soft); }
+.ll-chip.off { border-left: 1px solid var(--line); color: var(--ok); font-weight: 600; }
+.lightlog + .sub { margin-top: 18px; }
+
 /* ---------- online updates ---------- */
 .upd-line { margin-top: 12px; }
 .btn.busy .ic { animation: spin 1s linear infinite; }
@@ -547,6 +570,17 @@ a.tile:hover { border-color: var(--sky); }
 .ways h3 { font-size: 1rem; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 4px; }
 .ways p { color: var(--ink-2); font-size: .94rem; }
 
+/* ---------- gas ---------- */
+.gas-bars { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+.gas-bar { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+.gas-col { position: relative; width: 100%; height: 132px; }
+.gas-col i { position: absolute; left: 50%; bottom: 0; width: min(100%, 56px); height: var(--h, 0%); transform: translateX(-50%); border-radius: 8px 8px 3px 3px; background: var(--sky); opacity: .32; }
+.gas-bar.now .gas-col i { opacity: 1; }
+.gas-val { position: absolute; left: 0; right: 0; bottom: calc(var(--h, 0%) + 4px); text-align: center; font: 700 .8rem var(--font-body); font-variant-numeric: tabular-nums; }
+.gas-lab { margin-top: 6px; color: var(--ink-2); font-size: .8rem; font-weight: 700; }
+.gas-bar.now .gas-lab { color: var(--ink); }
+@media (max-width: 520px) { .gas-bars { gap: 6px; } .gas-col { height: 112px; } .gas-val { font-size: .72rem; } }
+
 /* ---------- insurance ---------- */
 .ins-card {
   border-radius: var(--r); overflow: hidden; box-shadow: var(--shadow);
@@ -589,6 +623,11 @@ details.group.fold > summary { padding: 4px 0; }
 details.group.fold > .meta { margin-bottom: 10px; max-width: 78ch; }
 .group > .cols { margin: 10px 0 0; }
 .stat-pair.spent { margin-bottom: 16px; }
+
+.renew-note { margin-top: 12px; }
+.renew-note + .actions { margin-top: 10px; }
+.all-clear { display: flex; align-items: center; gap: 8px; color: var(--ok); font-weight: 700; }
+.all-clear .ic { width: 20px; height: 20px; flex: none; }
 
 /* ---------- more ---------- */
 .more-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 18px; max-width: 640px; }
@@ -651,7 +690,7 @@ details.group.fold > .meta { margin-bottom: 10px; max-width: 78ch; }
 .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 14px; }
 .field { grid-column: 1 / -1; min-width: 0; }
 .field.half { grid-column: span 1; }
-@media (max-width: 460px) { .field.half { grid-column: 1 / -1; } }
+@media (max-width: 460px) { .field.half:not(.keep) { grid-column: 1 / -1; } } /* "keep": short pairs that stay side by side on a phone */
 .field > label { display: block; font-weight: 800; font-size: .86rem; margin-bottom: 5px; }
 .field input:not([type=radio]):not([type=checkbox]), .field select, .field textarea {
   width: 100%; padding: 10px 12px; border: 1.5px solid var(--line); border-radius: var(--r-sm);

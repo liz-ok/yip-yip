@@ -71,11 +71,14 @@
     const recallsTodo = s.recalls.filter((r) => r.status === 'unknown' || r.status === 'open');
     const ins = s.insurance;
     const today = U.today();
+    const papers = calc.papers();
+    const papersDue = papers.filter((p) => p.status !== 'ok');
+    const todo = attention.length + papersDue.length;
 
     let mood;
     if (odo.value == null) mood = `Add ${esc(car.nickname)}'s odometer reading to start the schedule.`;
     else if (odo.stale) mood = `The odometer was last read in ${fmtDate(odo.actualDate, { month: 'short', year: 'numeric' })}. Update it so the schedule is right.`;
-    else if (attention.length) mood = `${attention.length} ${attention.length === 1 ? 'item needs' : 'items need'} attention.`;
+    else if (todo) mood = `${todo} ${todo === 1 ? 'item needs' : 'items need'} attention.`;
     else if (!known.length) mood = 'Log a past service to start the maintenance clock.';
     else mood = 'Everything is on track. Yip yip!';
 
@@ -99,11 +102,19 @@
       ${odoCard}
     </section>`;
 
+    // the four things logged most often; an incident is added from the Insurance screen
+    const lit = active.filter((p) => p.code || p.events.some((e) => e.type === 'light_on'));
     const quick = `<div class="quick">
       ${btn('Log a service', 'service:add', { cls: 'primary', icon: 'wrench' })}
+      ${btn('Fill-up', 'fuel:add', { icon: 'fuel' })}
       ${btn('Car wash', 'wash:add', { icon: 'drop' })}
-      ${active.length ? btn('Problem event', 'event:add', { icon: 'alert' }) : btn('Report a problem', 'problem:add', { icon: 'alert' })}
-      ${btn('Incident', 'incident:add', { icon: 'shield' })}
+      ${
+        lit.length
+          ? btn('Light came on', 'light:add', { icon: 'alert', data: lit.length === 1 && active.length === 1 ? { problem: lit[0].id } : {} })
+          : active.length
+            ? btn('Problem event', 'event:add', { icon: 'alert' })
+            : btn('Report a problem', 'problem:add', { icon: 'alert' })
+      }
     </div>`;
 
     /* tiles */
@@ -143,39 +154,52 @@
           <a class="btn small" href="#/problems/${news.recalls.length ? 'recalls' : 'updates'}"><span>Have a look</span></a>${iconBtn('Dismiss', 'updates:seen', 'x')}</div>`
       : '';
 
-    const papers = [];
-    if (ins.expires) papers.push({ label: 'Insurance', days: U.daysBetween(today, ins.expires), date: ins.expires });
-    if (car.registrationDue) papers.push({ label: 'Registration', days: U.daysBetween(today, car.registrationDue), date: car.registrationDue });
-    papers.sort((a, b) => a.days - b.days);
     const paper = papers[0];
-    const paperTone = !paper ? 'muted' : paper.days < 0 ? 'bad' : paper.days <= 30 ? 'warn' : 'ok';
+    const paperTone = !paper ? 'muted' : paper.status === 'overdue' ? 'bad' : paper.status === 'soon' ? 'warn' : 'ok';
     const tilePaper = `<a class="tile ${paperTone}" href="#/insurance">
         <span class="tile-label">${icon('shield')}Paperwork</span>
-        <strong>${paper ? `${paper.label} ${paper.days < 0 ? 'expired' : 'renews'} ${fmtDate(paper.date, { month: 'short', day: 'numeric' })}` : ins.company ? esc(ins.company) : 'Add your insurance'}</strong>
+        <strong>${paper ? esc(calc.paperText(paper)) : ins.company ? esc(ins.company) : 'Add your insurance'}</strong>
         <span class="tile-note">${paper ? U.relDays(paper.days) : ins.company ? 'Add the renewal date for a reminder' : 'Keep the card one tap away'}</span>
       </a>`;
 
-    /* coming up */
-    const shortlist = known.slice(0, 3);
-    const comingUp = shortlist.length
-      ? `<ul class="rows">${shortlist
-          .map(
-            (d) => `<li class="row">
-              <span class="dot ${STATUS_TONE[d.status]}" aria-hidden="true"></span>
-              <div class="row-main">
-                <strong>${esc(d.item.title)}</strong>
-                <span class="meta">${esc(calc.dueText(d))}${d.assumed ? ' · no record, so assumed never done' : ''}</span>
-                ${progress(d)}
-              </div>
-              ${btn('Done', 'service:add', { cls: 'small', icon: 'check', data: { schedule: d.item.id } })}
-            </li>`
-          )
-          .join('')}</ul>
-          <p class="card-foot"><a href="#/maintenance">All ${up.length} scheduled items${icon('chevron')}</a></p>`
-      : empty(
-          `Nothing is being tracked yet. ${esc(car.nickname)}'s schedule has ${up.length} items waiting for a starting point.`,
-          btn('Open the schedule', 'go', { data: { href: '#/maintenance' }, icon: 'calendar' })
-        );
+    /* coming up: only what is overdue or due soon. Anything recently done stays off this list. */
+    const shortlist = attention.slice(0, 3);
+    const paperRows = papersDue
+      .map(
+        (p) => `<li class="row">
+          <span class="dot ${p.status === 'overdue' ? 'bad' : 'warn'}" aria-hidden="true"></span>
+          <div class="row-main">
+            <strong>${esc(calc.paperText(p))}</strong>
+            <span class="meta">${esc(U.relDays(p.days))}${p.id === 'insurance' && ins.company ? ' · ' + esc(ins.company) : ''}</span>
+          </div>
+          ${btn('Renewed', 'paper:renew', { cls: 'small', icon: 'check', data: { id: p.id } })}
+        </li>`
+      )
+      .join('');
+    const serviceRows = shortlist
+      .map(
+        (d) => `<li class="row">
+          <span class="dot ${STATUS_TONE[d.status]}" aria-hidden="true"></span>
+          <div class="row-main">
+            <strong>${esc(d.item.title)}</strong>
+            <span class="meta">${esc(calc.dueText(d))}${d.assumed ? ' · no record, so assumed never done' : ''}</span>
+            ${progress(d)}
+          </div>
+          ${btn('Done', 'service:add', { cls: 'small', icon: 'check', data: { schedule: d.item.id } })}
+        </li>`
+      )
+      .join('');
+    const moreDue = attention.length - shortlist.length;
+    const scheduleLink = `<p class="card-foot"><a href="#/maintenance">${moreDue > 0 ? `${moreDue} more due, and the whole schedule` : `All ${up.length} scheduled items`}${icon('chevron')}</a></p>`;
+    const comingUp =
+      paperRows || serviceRows
+        ? `<ul class="rows">${paperRows}${serviceRows}</ul>${scheduleLink}`
+        : known.length
+          ? `<p class="all-clear">${icon('check')}<span>Nothing is due soon.</span></p>${scheduleLink}`
+          : empty(
+              `Nothing is being tracked yet. ${esc(car.nickname)}'s schedule has ${up.length} items waiting for a starting point.`,
+              btn('Open the schedule', 'go', { data: { href: '#/maintenance' }, icon: 'calendar' })
+            );
 
     /* activity */
     const feed = calc.activity(5);
@@ -473,28 +497,101 @@
       ${btn('PDF', 'updates:doc', { cls: 'small', icon: 'file', data: { id: b.id } })}
     </li>`;
 
+  /** A line across the last months with a dot for each day the light came on, so the rhythm shows. */
+  function lightStrip(ll, today) {
+    const ons = ll.spells.filter((x) => x.on);
+    if (ons.length < 2) return '';
+    const DAY = 86400000;
+    const end = U.parse(today).getTime();
+    const start = Math.max(Math.min(U.parse(ons[0].on.date).getTime() - 5 * DAY, end - 60 * DAY), end - 366 * DAY);
+    const pos = (t) => Math.max(0, Math.min(100, ((t - start) / (end - start)) * 100));
+    const x = (d) => pos(U.parse(d).getTime()).toFixed(1);
+    const shown = ons.filter((sp) => U.parse(sp.on.date).getTime() >= start);
+    const dots = shown
+      .map((sp) => `${sp.off ? `<span class="ll-span" style="left:${x(sp.on.date)}%;width:${Math.max(0, x(sp.off.date) - x(sp.on.date)).toFixed(1)}%"></span>` : ''}<i style="left:${x(sp.on.date)}%"></i>`)
+      .join('');
+    const months = [];
+    const m = new Date(start);
+    m.setHours(0, 0, 0, 0);
+    m.setDate(1);
+    m.setMonth(m.getMonth() + 1);
+    while (m.getTime() < end) {
+      months.push(new Date(m));
+      m.setMonth(m.getMonth() + 1);
+    }
+    const every = months.length > 8 ? 3 : months.length > 4 ? 2 : 1;
+    const ticks = months.map((d) => `<b style="left:${pos(d.getTime()).toFixed(1)}%"></b>`).join('');
+    const labels = months
+      .map((d, i) => (i % every === 0 && pos(d.getTime()) < 86 ? `<span style="left:${pos(d.getTime()).toFixed(1)}%">${d.toLocaleDateString('en-US', { month: 'short' })}</span>` : ''))
+      .join('');
+    return `<div class="ll-strip" role="img" aria-label="The light came on ${shown.length} times between ${esc(fmtDate(U.ymd(new Date(start))))} and today">
+      <div class="ll-track">${ticks}${dots}</div>
+      <div class="ll-axis">${labels}<span class="now">today</span></div>
+    </div>`;
+  }
+
   function problemCard(p) {
     const st = calc.problemStatus(p.status);
     const live = p.status !== 'resolved';
     const events = [...p.events].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
     const count = (t) => p.events.filter((e) => e.type === t).length;
-    const lastOn = events.find((e) => e.type === 'light_on');
     const today = U.today();
     const first = [p.firstNoticed ? fmtDate(p.firstNoticed) : '', U.num(p.firstMiles) != null ? `${fmtMiles(p.firstMiles)} mi` : ''].filter(Boolean).join(' at ');
+    const day = (d) => fmtDate(d, d.slice(0, 4) === today.slice(0, 4) ? { month: 'short', day: 'numeric' } : undefined);
 
-    // the numbers only mean something once there are entries
-    const stats = events.length
-      ? `<div class="pstats">
-          <div><strong>${count('light_on')}</strong><span>times the light came on</span></div>
-          <div><strong>${lastOn ? U.daysBetween(lastOn.date, today) : '—'}</strong><span>days since the last light</span></div>
-          <div><strong>${count('symptom')}</strong><span>symptoms noted</span></div>
-          <div><strong>${count('measure')}</strong><span>measures taken</span></div>
-        </div>`
+    /* The warning light gets its own log: one problem, many dates. Shown for anything with a trouble code. */
+    const ll = calc.lightLog(p);
+    const hasLight = !!p.code || ll.spells.length > 0;
+    const isLight = (e) => e.type === 'light_on' || e.type === 'light_off';
+    const edit = (e, label, cls = '') => `<button type="button" class="ll-chip ${cls}" data-action="event:edit" data-problem="${esc(p.id)}" data-id="${esc(e.id)}">${esc(label)}</button>`;
+    const chip = (sp) => `<li>${sp.on ? edit(sp.on, day(sp.on.date)) : ''}${sp.off ? edit(sp.off, `off ${day(sp.off.date)}`, 'off') : ''}</li>`;
+    const spells = [...ll.spells].reverse();
+    const KEEP = 10;
+    const gapText = ll.gap > 0 ? (ll.gap < 14 ? plural(ll.gap, 'day') : U.relDays(ll.gap).replace(/^in /, '')) : '';
+    const lightSum = ll.count
+      ? `<strong>${plural(ll.count, 'time')}</strong> so far. Last came on ${esc(day(ll.last.on.date))}, ${esc(U.relDays(U.daysBetween(today, ll.last.on.date)))}${ll.last.off ? `, and went off ${esc(day(ll.last.off.date))}` : ''}.${gapText ? ` About every ${esc(gapText)}.` : ''}`
+      : live
+        ? 'No dates yet. Tap the button each time the light comes on and the dates collect here, under this one problem.'
+        : 'No dates were logged.';
+    const lightLog = hasLight
+      ? `<section class="lightlog">
+          <div class="ll-head">
+            <h3>${icon('alert')}Warning light</h3>
+            ${
+              live
+                ? `<div class="actions">
+                    ${btn('Light came on', 'light:add', { cls: 'small primary', icon: 'plus', data: { problem: p.id, type: 'light_on' } })}
+                    ${ll.open ? btn('Went off', 'light:add', { cls: 'small', icon: 'check', data: { problem: p.id, type: 'light_off' } }) : ''}
+                  </div>`
+                : ''
+            }
+          </div>
+          <p class="ll-sum">${lightSum}</p>
+          ${lightStrip(ll, today)}
+          ${
+            spells.length
+              ? `<ul class="ll-dates" aria-label="Dates the light came on, newest first">${spells.slice(0, KEEP).map(chip).join('')}</ul>${
+                  spells.length > KEEP ? `<details class="fold older"><summary><h3>${spells.length - KEEP} earlier ${spells.length - KEEP === 1 ? 'date' : 'dates'}</h3></summary><ul class="ll-dates">${spells.slice(KEEP).map(chip).join('')}</ul></details>` : ''
+                }`
+              : ''
+          }
+        </section>`
       : '';
 
-    const quick = `<h3 class="sub">Log what happened</h3>
+    // without a light to count, a few plain numbers once there are entries
+    const stats =
+      !hasLight && events.length
+        ? `<div class="pstats">
+            <div><strong>${events.length}</strong><span>${events.length === 1 ? 'entry' : 'entries'} logged</span></div>
+            <div><strong>${U.daysBetween(events[0].date, today)}</strong><span>days since the last one</span></div>
+            <div><strong>${count('symptom')}</strong><span>symptoms noted</span></div>
+            <div><strong>${count('measure')}</strong><span>measures taken</span></div>
+          </div>`
+        : '';
+
+    const quick = `<h3 class="sub">${hasLight ? 'Log something else' : 'Log what happened'}</h3>
       <div class="quick small">
-        ${YY.EVENT_TYPES.filter((t) => t.short)
+        ${YY.EVENT_TYPES.filter((t) => t.short && !(hasLight && /^light_/.test(t.value)))
           .map((t) => btn(t.short, 'event:add', { cls: 'small', icon: t.icon, data: { problem: p.id, type: t.value } }))
           .join('')}
         ${btn('Other', 'event:add', { cls: 'small', icon: 'plus', data: { problem: p.id, type: 'note' } })}
@@ -512,13 +609,17 @@
         ${iconBtn('Edit entry', 'event:edit', 'edit', { problem: p.id, id: e.id })}
       </li>`;
     };
+    // light dates live in the light log above, so here they only appear when they carry a note
+    const listed = hasLight ? events.filter((e) => !isLight(e) || e.note) : events;
     const SHOW = 4;
-    const older = events.length - SHOW;
-    const timeline = events.length
-      ? `<ol class="timeline">${events.slice(0, SHOW).map(entry).join('')}</ol>${
-          older > 0 ? `<details class="fold older"><summary><h3>${older} older ${older === 1 ? 'entry' : 'entries'}</h3></summary><ol class="timeline">${events.slice(SHOW).map(entry).join('')}</ol></details>` : ''
+    const older = listed.length - SHOW;
+    const timeline = listed.length
+      ? `<ol class="timeline">${listed.slice(0, SHOW).map(entry).join('')}</ol>${
+          older > 0 ? `<details class="fold older"><summary><h3>${older} older ${older === 1 ? 'entry' : 'entries'}</h3></summary><ol class="timeline">${listed.slice(SHOW).map(entry).join('')}</ol></details>` : ''
         }`
-      : `<p class="meta">${live ? 'Nothing logged yet. Tap a button whenever something happens, even small things: patterns only show up once they are written down.' : 'Nothing was logged.'}</p>`;
+      : hasLight
+        ? ''
+        : `<p class="meta">${live ? 'Nothing logged yet. Tap a button whenever something happens, even small things: patterns only show up once they are written down.' : 'Nothing was logged.'}</p>`;
 
     // background reading stays folded away until wanted
     const fold = (title, ic, body) => `<details class="fold pfold"><summary><h3>${icon(ic)}<span>${esc(title)}</span></h3></summary>${body}</details>`;
@@ -561,7 +662,8 @@
         </div>
         <div class="actions">${pill(st.label, st.tone)}${btn('Edit', 'problem:edit', { cls: 'small', icon: 'edit', data: { id: p.id } })}</div>
       </header>
-      ${live ? stats : ''}
+      ${lightLog}
+      ${stats}
       ${live ? quick : ''}
       ${timeline}
       ${folds ? `<div class="pfolds">${folds}</div>` : ''}
@@ -777,6 +879,54 @@
   };
 
   /* =====================================================================
+     GAS
+     ===================================================================== */
+  V.gas = function () {
+    const g = calc.fuel();
+    const add = btn('Add a fill-up', 'fuel:add', { cls: 'primary', icon: 'plus' });
+    const head = pageHead('Gas', 'What you spend at the pump, and how far a tank takes you.', add);
+    if (!g.rows.length) return head + empty('No fill-ups yet. Log the total each time you fill up. Add the gallons and the odometer too, and Yip Yip works out your miles per gallon.', add);
+
+    const whole = (n) => fmtMoney(Math.round(n)) || '$0';
+    const tiles = `<div class="tiles">
+      <div class="tile info"><span class="tile-label">${icon('dollar')}This month</span><strong class="big">${whole(g.thisMonth.total)}</strong><span class="tile-note">${plural(g.thisMonth.count, 'fill-up')}${g.lastMonth.total ? ` · ${whole(g.lastMonth.total)} last month` : ''}</span></div>
+      <div class="tile muted"><span class="tile-label">${icon('calendar')}${esc(g.year.key)} so far</span><strong class="big">${whole(g.year.total)}</strong><span class="tile-note">${plural(g.year.count, 'fill-up')}</span></div>
+      <div class="tile muted"><span class="tile-label">${icon('gauge')}Miles per gallon</span><strong class="big">${g.mpg ? g.mpg.toFixed(1) : '—'}</strong><span class="tile-note">${g.mpg ? (g.mpgRecent ? `${g.mpgRecent.toFixed(1)} over the last 3 tanks` : `from ${plural(g.tanks, 'tank')}`) : 'Needs two full tanks with gallons and odometer'}</span></div>
+      <div class="tile muted"><span class="tile-label">${icon('fuel')}Price paid</span><strong class="big">${g.lastPrice ? U.fmtPrice(g.lastPrice) : '—'}</strong><span class="tile-note">${g.lastPrice ? `a gallon last time${g.perMile ? ` · about ${Math.round(g.perMile * 100)}¢ a mile` : ''}` : 'Add the gallons to see the price'}</span></div>
+    </div>`;
+
+    const max = Math.max(...g.months.map((m) => m.total));
+    const chart =
+      max > 0
+        ? `<div class="gas-bars" role="img" aria-label="Gas spending by month: ${g.months.map((m) => `${m.label} ${whole(m.total)}`).join(', ')}">${g.months
+            .map((m, i) => `<div class="gas-bar${i === g.months.length - 1 ? ' now' : ''}"><div class="gas-col" style="--h:${m.total ? Math.max(3, Math.round((m.total / max) * 82)) : 0}%"><span class="gas-val">${m.total ? whole(m.total) : ''}</span><i></i></div><span class="gas-lab">${m.label}</span></div>`)
+            .join('')}</div>`
+        : '';
+
+    const item = (r) => `<li>
+      <button type="button" class="hist-row" data-action="fuel:edit" data-id="${esc(r.f.id)}">
+        <span class="hist-date"><b>${fmtDate(r.f.date, { month: 'short', day: 'numeric' })}</b><small>${r.miles != null ? fmtMiles(r.miles) + ' mi' : esc(r.f.date.slice(0, 4))}</small></span>
+        <span class="hist-ic">${icon('fuel')}</span>
+        <span class="hist-main">
+          <b>${r.gallons ? `${r.gallons} gal${r.price ? ` at ${U.fmtPrice(r.price)}` : ''}` : 'Fill-up'}${r.f.full === 'no' ? ' (partial)' : ''}</b>
+          <small>${[r.f.station, r.mpg ? `${r.mpg.toFixed(1)} mpg` : '', r.f.note].filter(Boolean).map(esc).join(' · ')}</small>
+        </span>
+        <span class="hist-cost">${fmtMoney(r.total)}</span>
+      </button>
+    </li>`;
+    const rows = [...g.rows].reverse();
+    const SHOW = 8;
+    const list = `<ul class="hist">${rows.slice(0, SHOW).map(item).join('')}</ul>${
+      rows.length > SHOW ? `<details class="fold older"><summary><h3>${rows.length - SHOW} earlier ${rows.length - SHOW === 1 ? 'fill-up' : 'fill-ups'}</h3></summary><ul class="hist">${rows.slice(SHOW).map(item).join('')}</ul></details>` : ''
+    }`;
+
+    return `${head}${tiles}
+      ${chart ? card('Last six months', chart) : ''}
+      ${card('Fill-ups', list)}
+      <p class="footnote">Miles per gallon is measured from one full tank to the next, so it needs the gallons and the odometer both times. ${fmtMoney(g.all.total) ? `${fmtMoney(Math.round(g.all.total))} logged in all, over ${plural(g.all.count, 'fill-up')}.` : ''}</p>`;
+  };
+
+  /* =====================================================================
      INSURANCE & INCIDENTS
      ===================================================================== */
   V.insurance = function () {
@@ -794,12 +944,13 @@
           <header><span>${esc(ins.company || 'Insurance')}</span>${days != null ? pill(days < 0 ? 'Expired' : days <= 30 ? `Renews ${U.relDays(days)}` : 'Active', days < 0 ? 'bad' : days <= 30 ? 'warn' : 'ok') : ''}</header>
           <div class="ins-grid">
             <div><span>Policy number</span><strong class="mono">${esc(ins.policyNumber || '—')}</strong></div>
-            <div><span>Named insured</span><strong>${esc(ins.insured || '—')}</strong></div>
+            <div><span>Named insured</span><strong>${U.multiline(String(ins.insured || '—').replace(/\s*,\s*/g, '\n'))}</strong></div>
             <div><span>Effective</span><strong>${ins.effective ? fmtDate(ins.effective) : '—'}</strong></div>
             <div><span>Expires</span><strong>${ins.expires ? fmtDate(ins.expires) : '—'}</strong></div>
             <div><span>Vehicle</span><strong>${esc(carLine(car))}</strong></div>
             <div><span>VIN</span><strong class="mono">${esc(car.vin)}</strong></div>
             ${car.plate ? `<div><span>Plate</span><strong class="mono">${esc(car.plate)}${car.plateState ? ' · ' + esc(car.plateState) : ''}</strong></div>` : ''}
+            ${ins.naic ? `<div><span>NAIC number</span><strong class="mono">${esc(ins.naic)}</strong></div>` : ''}
             ${ins.agentName ? `<div><span>Agent</span><strong>${esc(ins.agentName)}</strong></div>` : ''}
           </div>
           ${ins.coverage ? `<div class="ins-cov"><span>Coverage</span><p>${U.multiline(ins.coverage)}</p></div>` : ''}
@@ -810,7 +961,28 @@
           btn('Add my insurance', 'insurance:edit', { cls: 'primary', icon: 'plus' })
         );
 
-    const calls = [call('Claims', ins.claimsPhone), call('Roadside help', ins.roadsidePhone), call('Agent', ins.agentPhone), ...((YY.content && YY.content.roadside) || []).map((x) => call(x.label, x.phone))].filter(Boolean).join('');
+    const calls = [call('Claims', ins.claimsPhone), call('Roadside help', ins.roadsidePhone), call('Customer service', ins.servicePhone), call('Agent', ins.agentPhone), ...((YY.content && YY.content.roadside) || []).map((x) => call(x.label, x.phone))].filter(Boolean).join('');
+
+    /* renewals: the two dates that run out */
+    const due = calc.papers();
+    const paperRow = (id, label) => {
+      const p = due.find((x) => x.id === id);
+      const tone = !p ? '' : p.status === 'overdue' ? 'bad' : p.status === 'soon' ? 'warn' : 'ok';
+      return `<li class="row">
+        <span class="dot ${tone}" aria-hidden="true"></span>
+        <div class="row-main">
+          <strong>${label}</strong>
+          <span class="meta">${p ? `${p.days < 0 ? 'Ran out' : 'Until'} ${fmtDate(p.date)} · ${esc(U.relDays(p.days))}` : 'No date yet'}</span>
+        </div>
+        ${btn(!p ? 'Add date' : p.status === 'ok' ? 'Change' : 'Renewed', 'paper:renew', { cls: 'small', icon: p && p.status !== 'ok' ? 'check' : 'edit', data: { id } })}
+      </li>`;
+    };
+    const renewals = card(
+      'Renewal reminders',
+      `<ul class="rows">${paperRow('insurance', 'Insurance')}${paperRow('registration', 'Registration')}</ul>
+       <p class="meta renew-note">Home flags insurance 30 days ahead and registration 60 days ahead. For an alert even when Yip Yip is closed, put both in your calendar; it reminds you 30 and 7 days before.</p>
+       <p class="actions">${btn('Add to my calendar', 'paper:calendar', { cls: 'small', icon: 'calendar' })}</p>`
+    );
 
     const photo = (side, label) => {
       const id = side === 'front' ? ins.cardFront : ins.cardBack;
@@ -851,6 +1023,7 @@
           ${calls ? `<div class="calls">${calls}</div>` : ''}
         </div>
         <div class="stack">
+          ${renewals}
           ${card('Card photos', `<div class="card-photos">${photo('front', 'front')}${photo('back', 'back')}</div>`)}
         </div>
       </div>
@@ -937,6 +1110,7 @@
             ${exportBtn('Maintenance history', 'services', n('services'))}
             ${exportBtn('Upcoming maintenance', 'upcoming', s.schedule.filter((i) => i.enabled !== false).length)}
             ${exportBtn('Problem log', 'problems', s.problems.reduce((a, p) => a + 1 + p.events.length, 0))}
+            ${exportBtn('Gas fill-ups', 'fuel', n('fuel'))}
             ${exportBtn('Mileage readings', 'mileage', calc.readings().length)}
             ${exportBtn('Incidents', 'incidents', n('incidents'))}
             ${exportBtn('Recalls', 'recalls', n('recalls'))}
@@ -984,6 +1158,7 @@
     const phones = [
       ['Insurance claims', ins.claimsPhone],
       ['Insurance roadside', ins.roadsidePhone],
+      ['Insurance customer service', ins.servicePhone],
       [ins.agentName ? `Agent: ${ins.agentName}` : 'Agent', ins.agentPhone],
       ...(C.roadside || []).map((x) => [x.label, x.phone]),
     ].filter((x) => x[1]);
@@ -1010,6 +1185,7 @@
           ? `<div class="ins-grid">
               ${row('Company', ins.company)}
               ${row('Policy number', ins.policyNumber)}
+              ${row('NAIC number', ins.naic)}
               ${row('Named insured', ins.insured)}
               ${row('Valid', [ins.effective ? fmtDate(ins.effective) : '', ins.expires ? fmtDate(ins.expires) : ''].filter(Boolean).join(' to '))}
               ${row('Coverage', ins.coverage)}
@@ -1032,6 +1208,7 @@
     const odo = calc.odometer();
     const services = [...s.services].sort((a, b) => (a.date < b.date ? 1 : -1));
     const up = calc.upcoming();
+    const gas = calc.fuel();
     const tr = (cells, tag = 'td') => `<tr>${cells.map((c) => `<${tag}>${c ?? ''}</${tag}>`).join('')}</tr>`;
     return `<div class="report">
       <div class="report-bar no-print">
@@ -1068,6 +1245,12 @@
       <table class="table"><thead>${tr(['Item', 'Interval', 'Last done', 'Due', 'Status'], 'th')}</thead><tbody>${up
         .map((d) => tr([esc(d.item.title), esc(calc.intervalText(d.item)), d.last ? esc(lastText(d).replace('Last done ', '')) : '—', d.status === 'unknown' ? '—' : esc(calc.dueText(d)), STATUS_LABEL[d.status]]))
         .join('')}</tbody></table>
+
+      ${
+        gas.rows.length
+          ? `<h2>Gas</h2><p>${plural(gas.all.count, 'fill-up')} logged, ${fmtMoney(Math.round(gas.all.total)) || '$0'} in all${gas.mpg ? `, averaging ${gas.mpg.toFixed(1)} miles per gallon` : ''}.</p>`
+          : ''
+      }
 
       <h2>Problems</h2>
       ${

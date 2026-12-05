@@ -80,6 +80,41 @@
   A['odo:add'] = () => odoForm(null);
   A['odo:edit'] = (d) => odoForm(byId(YY.state.odometer, d.id));
 
+  /* ---------- gas ---------- */
+  function fuelForm(entry) {
+    const s = YY.state;
+    const odo = calc.odometer();
+    const stations = [...new Set(s.fuel.map((f) => f.station).filter(Boolean))];
+    const lastStation = [...s.fuel].sort((a, b) => (a.date < b.date ? 1 : -1)).map((f) => f.station).find(Boolean) || '';
+    ui.form({
+      title: entry ? 'Edit fill-up' : 'Gas fill-up',
+      fields: [
+        { name: 'total', label: 'Total paid ($)', type: 'number', step: '0.01', required: true, half: true, keep: true },
+        { name: 'gallons', label: 'Gallons', type: 'number', step: '0.001', half: true, keep: true },
+        { name: 'date', label: 'Date', type: 'date', required: true, half: true, keep: true },
+        { name: 'miles', label: 'Odometer', type: 'number', step: '1', half: true, keep: true, placeholder: odo.value != null ? `about ${fmtMiles(odo.value)}` : '' },
+        { name: 'full', label: 'Tank', type: 'segmented', options: [{ value: 'yes', label: 'Filled up' }, { value: 'no', label: 'Partial' }], hint: 'Gallons and the odometer are optional. With both, on full tanks, Yip Yip works out your miles per gallon.' },
+        { name: 'station', label: 'Station or note', type: 'text', placeholder: 'Costco, Chevron on 5th…', list: stations },
+      ],
+      values: Object.assign({ total: '', gallons: '', date: U.today(), miles: '', full: 'yes', station: entry ? '' : lastStation }, entry),
+      onSubmit(v) {
+        let id;
+        if (entry) Object.assign(entry, v), (id = entry.id);
+        else s.fuel.push(Object.assign({ id: (id = YY.uid('g-')) }, v));
+        const row = calc.fuel().rows.find((r) => r.f.id === id);
+        commit(entry ? 'Fill-up updated' : row && row.mpg ? `Logged: ${row.mpg.toFixed(1)} mpg on that tank` : 'Fill-up logged');
+      },
+      onDelete: entry
+        ? () => {
+            removeFrom(s.fuel, entry.id);
+            commit('Fill-up deleted');
+          }
+        : null,
+    });
+  }
+  A['fuel:add'] = () => fuelForm(null);
+  A['fuel:edit'] = (d) => fuelForm(byId(YY.state.fuel, d.id));
+
   /* ---------- services ---------- */
   function serviceForm(svc, preset) {
     const s = YY.state;
@@ -211,24 +246,34 @@
     const p = byId(s.problems, problemId) || open[0] || s.problems[0];
     if (!p) return problemForm(null);
     const odo = calc.odometer();
+    // "the light came on" needs only a date, so that form is kept to the bare minimum
+    const light = !ev && preset && preset.light ? preset.type : '';
     const fields = [];
-    if (!ev && !problemId && open.length > 1) fields.push({ name: 'problemId', label: 'Which problem', type: 'select', options: open.map((x) => ({ value: x.id, label: x.title + (x.code ? ` (${x.code})` : '') })) });
+    const pick = !ev && !problemId && open.length > 1;
+    if (pick) fields.push({ name: 'problemId', label: 'Which problem', type: 'select', options: open.map((x) => ({ value: x.id, label: x.title + (x.code ? ` (${x.code})` : '') })) });
+    if (!light) fields.push({ name: 'type', label: 'What happened', type: 'select', options: YY.EVENT_TYPES });
     fields.push(
-      { name: 'type', label: 'What happened', type: 'select', options: YY.EVENT_TYPES },
-      { name: 'date', label: 'Date', type: 'date', required: true, half: true },
-      { name: 'miles', label: 'Odometer (miles)', type: 'number', step: '1', half: true, placeholder: odo.value != null ? `about ${fmtMiles(odo.value)}` : '' },
-      { name: 'note', label: 'Details', type: 'textarea', rows: 4, placeholder: 'Speed, weather, engine warm or cold, what it felt like, what you did…' }
+      { name: 'date', label: light ? (light === 'light_off' ? 'Went off on' : 'Came on') : 'Date', type: 'date', required: true, half: true, keep: !!light },
+      { name: 'miles', label: light ? 'Odometer' : 'Odometer (miles)', type: 'number', step: '1', half: true, keep: !!light, placeholder: odo.value != null ? `about ${fmtMiles(odo.value)}` : '' },
+      light
+        ? { name: 'note', label: 'Note', type: 'textarea', rows: 2, placeholder: 'Optional: what you were doing, anything you noticed' }
+        : { name: 'note', label: 'Details', type: 'textarea', rows: 4, placeholder: 'Speed, weather, engine warm or cold, what it felt like, what you did…' }
     );
+    const what = p.code || p.title;
+    const lightTitle = light === 'light_off' ? 'Light went off' : 'Light came on';
     ui.form({
-      title: ev ? 'Edit entry' : `${p.code || p.title}: new entry`,
+      title: ev ? 'Edit entry' : light ? (pick ? lightTitle : `${what}: ${lightTitle.toLowerCase()}`) : `${what}: new entry`,
+      intro: light === 'light_on' ? 'Adds a date to this problem’s light log. Change the date if it was not today.' : '',
+      focus: light ? 'save' : '',
       fields,
-      values: Object.assign({ problemId: p.id, type: 'light_on', date: U.today(), miles: '', note: '' }, preset, ev),
+      values: Object.assign({ problemId: p.id, type: 'light_on', date: U.today(), miles: '', note: '' }, preset && preset.type ? { type: preset.type } : null, ev),
       onSubmit(v) {
         const target = byId(s.problems, v.problemId) || p;
         delete v.problemId;
+        if (light) v.type = light;
         if (ev) Object.assign(ev, v);
         else target.events.push(Object.assign({ id: YY.uid('e-') }, v));
-        commit(ev ? 'Entry updated' : 'Logged');
+        commit(ev ? 'Entry updated' : light === 'light_on' ? `Light logged for ${fmtDate(v.date, { month: 'short', day: 'numeric' })}` : 'Logged');
       },
       onDelete: ev
         ? () => {
@@ -239,6 +284,7 @@
     });
   }
   A['event:add'] = (d) => eventForm(d.problem, null, d.type ? { type: d.type } : {});
+  A['light:add'] = (d) => eventForm(d.problem, null, { type: d.type === 'light_off' ? 'light_off' : 'light_on', light: true });
   A['event:edit'] = (d) => {
     const p = byId(YY.state.problems, d.problem);
     if (p) eventForm(p.id, byId(p.events, d.id));
@@ -386,11 +432,13 @@
       fields: [
         { name: 'company', label: 'Insurance company', type: 'text', required: true },
         { name: 'policyNumber', label: 'Policy number', type: 'text', half: true },
-        { name: 'insured', label: 'Named insured', type: 'text', half: true },
+        { name: 'naic', label: 'NAIC number', type: 'text', half: true, placeholder: 'On the card, if shown' },
+        { name: 'insured', label: 'Named insured', type: 'text' },
         { name: 'effective', label: 'Effective from', type: 'date', half: true },
         { name: 'expires', label: 'Expires', type: 'date', half: true },
         { name: 'claimsPhone', label: 'Claims phone', type: 'tel', half: true },
         { name: 'roadsidePhone', label: 'Roadside phone', type: 'tel', half: true },
+        { name: 'servicePhone', label: 'Customer service phone', type: 'tel', half: true },
         { name: 'agentName', label: 'Agent', type: 'text', half: true },
         { name: 'agentPhone', label: 'Agent phone', type: 'tel', half: true },
         { name: 'coverage', label: 'Coverage', type: 'textarea', rows: 4, placeholder: 'Liability limits, collision and comprehensive deductibles, rental, roadside…' },
@@ -402,6 +450,65 @@
         commit('Insurance saved');
       },
     });
+  };
+
+  /* ---------- renewals: insurance and registration ---------- */
+  A['paper:renew'] = (d) => {
+    const s = YY.state;
+    const today = U.today();
+    if (d.id === 'registration') {
+      const old = s.car.registrationDue;
+      const due = old && U.daysBetween(today, old) <= 75; // close enough that "renewed" means the next year
+      return ui.form({
+        title: old ? (due ? 'Registration renewed' : 'Registration date') : 'Registration date',
+        intro: due ? `It was due ${esc(fmtDate(old))}. The new date is on the registration card or sticker.` : 'The date it runs out, from the registration card or the sticker on the plate.',
+        fields: [{ name: 'registrationDue', label: 'Registered until', type: 'date', required: true }],
+        values: { registrationDue: due ? U.addMonths(old, 12) : old || '' },
+        focus: due ? 'save' : '',
+        onSubmit(v) {
+          s.car.registrationDue = v.registrationDue;
+          commit(`Registration: until ${fmtDate(v.registrationDue)}`);
+        },
+      });
+    }
+    const ins = s.insurance;
+    const due = ins.expires && U.daysBetween(today, ins.expires) <= 45;
+    // a renewed policy usually runs for the same length again, starting the day the old one ends
+    const term = ins.effective && ins.expires ? Math.max(1, Math.round(U.daysBetween(ins.effective, ins.expires) / 30.4)) : 6;
+    ui.form({
+      title: due ? 'Insurance renewed' : 'Insurance dates',
+      intro: due ? `The current period ends ${esc(fmtDate(ins.expires))}. Check the new dates against the new card.` : 'The policy period, from your insurance card.',
+      fields: [
+        { name: 'effective', label: 'Effective from', type: 'date', half: true, keep: true },
+        { name: 'expires', label: 'Expires', type: 'date', half: true, keep: true, required: true },
+        { name: 'policyNumber', label: 'Policy number', type: 'text', hint: 'Usually stays the same at renewal.' },
+      ],
+      values: due ? { effective: ins.expires, expires: U.addMonths(ins.expires, term), policyNumber: ins.policyNumber } : ins,
+      focus: due ? 'save' : '',
+      onSubmit(v) {
+        Object.assign(ins, v);
+        commit(`Insurance: until ${fmtDate(v.expires)}`);
+      },
+    });
+  };
+
+  /** A calendar file with an all-day event on each renewal date and alerts 30 and 7 days before, at 9 in the morning. */
+  A['paper:calendar'] = async () => {
+    const papers = calc.papers().filter((p) => p.days >= 0);
+    if (!papers.length) return ui.toast('Add the dates first, then they can go in your calendar.');
+    const txt = (v) => String(v).replace(/\\/g, '\\\\').replace(/([,;])/g, '\\$1').replace(/\n/g, '\\n');
+    const day = (v) => v.replace(/-/g, '');
+    const now = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Yip Yip//Car logbook//EN', 'CALSCALE:GREGORIAN'];
+    for (const p of papers) {
+      const title = `${name()}: ${p.id === 'insurance' ? 'car insurance runs out' : 'registration runs out'}`;
+      lines.push('BEGIN:VEVENT', `UID:yipyip-${p.id}-${p.date}@yip-yip`, `DTSTAMP:${now}`, `DTSTART;VALUE=DATE:${day(p.date)}`, `DTEND;VALUE=DATE:${day(U.addDays(p.date, 1))}`, `SUMMARY:${txt(title)}`, `DESCRIPTION:${txt('Renew before this date. The details are in Yip Yip.')}`, 'TRANSP:TRANSPARENT');
+      for (const before of [30, 7]) if (p.days > before) lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${txt(title)}`, `TRIGGER:-P${before - 1}DT15H`, 'END:VALARM');
+      lines.push('END:VEVENT');
+    }
+    lines.push('END:VCALENDAR');
+    const how = await U.download(`${slug()}-renewals.ics`, lines.join('\r\n') + '\r\n', 'text/calendar');
+    if (how === 'downloaded') ui.toast('Downloaded. Open the file and Calendar offers to add the reminders.');
   };
 
   A['card:upload'] = async (d) => {

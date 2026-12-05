@@ -12,6 +12,7 @@
     { id: 'problems', label: () => 'Problems', icon: 'alert' },
     { id: 'insurance', label: () => 'Insurance', icon: 'shield' },
     { id: 'about', label: () => `About ${YY.state.car.nickname}`, icon: 'id', more: true, hint: 'Passport, specs, part numbers and the story so far' },
+    { id: 'gas', label: () => 'Gas', icon: 'fuel', more: true, hint: 'Fill-ups, what you spend and miles per gallon' },
     { id: 'mileage', label: () => 'Mileage', icon: 'gauge', more: true, hint: 'Odometer readings and how much you drive' },
     { id: 'manuals', label: () => 'Manuals', icon: 'book', more: true, hint: 'Owner’s manual, how-to guides and your own PDFs' },
     { id: 'export', label: () => 'Backup and export', icon: 'download', more: true, hint: 'Save a backup, spreadsheets, a printable report' },
@@ -29,6 +30,7 @@
     return {
       maintenance: up.filter((d) => d.status === 'overdue' || d.status === 'soon').length,
       problems: YY.state.problems.filter((p) => p.status !== 'resolved').length,
+      insurance: YY.calc.papers().filter((p) => p.status !== 'ok').length, // a renewal coming up, or overdue
     };
   }
 
