@@ -45,8 +45,10 @@
     const inMore = current === 'more' || more.some((n) => n.id === current);
     document.getElementById('tabbar').innerHTML = main.map((n) => link(n, true)).join('') + link({ id: 'more', label: () => 'More', icon: 'more' }, true, inMore);
     document.getElementById('brand-sub').textContent = `${YY.state.car.nickname}'s flight log`;
-    document.getElementById('save-state').innerHTML =
-      YY.store.mode === 'server' ? `${icon('check')}<span>Saved on this Mac in <code>data/appa.json</code></span>` : `${icon('info')}<span>Saved in this browser only. <a href="#/export">Back it up</a></span>`;
+    const foot = document.getElementById('save-state');
+    foot.dataset.syncLine = 'side';
+    foot.dataset.state = YY.sync.status().state;
+    foot.innerHTML = YY.savedLine('side');
   }
 
   /** Show attached photos (they load separately from the page). */
@@ -184,6 +186,7 @@
     await YY.store.load();
     quickLinks();
     YY.render();
+    YY.sync.start(); // if this device is connected to the online copy, catch up with it
     YY.updates.auto(); // a quiet look at NHTSA for new recalls, about once a week
     if (YY.store.mode === 'local') standalone();
   }

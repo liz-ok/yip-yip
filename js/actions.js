@@ -551,6 +551,7 @@
       submitLabel: 'Replace my log',
       async onSubmit() {
         try {
+          YY.sync.forget(); // so the next sync combines with the online copy instead of deleting what this backup lacks
           await YY.exporters.restore(text);
           YY.state.settings.lastBackup = U.today(); // this device now matches a backup that exists
           YY.store.save();
@@ -562,6 +563,70 @@
       },
     });
   };
+  /* ---------- online copy and sync ---------- */
+  A['sync:setup'] = () => {
+    const repo = YY.sync.REPO_NAME;
+    ui.form({
+      title: 'Turn on sync',
+      intro: `1. Open <a href="${esc(YY.sync.KEY_URL)}" target="_blank" rel="noopener">GitHub’s access key page</a> and sign in.<br>
+        2. Under <strong>Repository access</strong> choose <strong>Only select repositories</strong> and pick <strong>${esc(repo)}</strong>. The rest is filled in already.<br>
+        3. Tap <strong>Generate token</strong>, copy the key, and paste it below.<br><br>
+        Use the same key on your other device, or make another one the same way.
+        <span id="sync-err" class="form-error" role="alert" hidden></span>`,
+      fields: [
+        { name: 'token', label: 'Access key', type: 'password', required: true, placeholder: 'github_pat_…', hint: 'Stays on this device. It is never part of the logbook or a backup.' },
+        {
+          name: 'pass',
+          label: 'Passphrase (optional)',
+          type: 'password',
+          hint: 'Scrambles the online copy so only devices with this passphrase can read it. Use the same one on every device. If you forget it, a new device cannot open the online copy.',
+        },
+      ],
+      submitLabel: 'Connect',
+      onSubmit(v) {
+        const dlg = document.getElementById('dlg');
+        const go = dlg.querySelector('button[type="submit"]');
+        const err = dlg.querySelector('#sync-err');
+        go.disabled = true;
+        go.textContent = 'Connecting…';
+        err.hidden = true;
+        YY.sync
+          .connect(v)
+          .then(() => {
+            dlg.close();
+            YY.render();
+            ui.toast('Sync is on');
+          })
+          .catch((e) => {
+            err.textContent = e.message || 'That did not work. Check the key and try again.';
+            err.hidden = false;
+            go.disabled = false;
+            go.textContent = 'Connect';
+          });
+        return false; // keep the form open until GitHub has answered
+      },
+    });
+  };
+  A['sync:now'] = async () => {
+    await YY.sync.run();
+    const st = YY.sync.status();
+    if (st.state === 'ok') ui.toast('Synced');
+    else if (st.state !== 'busy') ui.toast(st.text, st.state === 'error' ? 'bad' : '');
+  };
+  A['sync:off'] = () => {
+    ui.form({
+      title: 'Disconnect this device?',
+      intro: 'The logbook stays on this device, and the online copy stays where it is. This device just stops syncing until you connect it again.',
+      fields: [],
+      submitLabel: 'Disconnect',
+      onSubmit() {
+        YY.sync.disconnect();
+        YY.render();
+        ui.toast('Disconnected');
+      },
+    });
+  };
+
   A['data:reset'] = () => {
     ui.form({
       title: 'Erase everything?',
@@ -569,6 +634,7 @@
       fields: [],
       submitLabel: 'Erase and start over',
       onSubmit() {
+        YY.sync.disconnect(); // starting over here must not empty the online copy
         YY.store.reset();
         location.hash = '#/dashboard';
         YY.render();

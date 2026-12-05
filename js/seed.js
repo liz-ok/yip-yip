@@ -251,4 +251,8 @@
       },
     ],
   };
+
+  // A copy of the starting data as every device has it, before seed-mine.js adds to it. Syncing uses it
+  // as the common ancestor the first time two copies meet.
+  YY.seedBase = JSON.parse(JSON.stringify(YY.seed));
 })();

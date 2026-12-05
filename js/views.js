@@ -26,12 +26,20 @@
   /** A card that stays shut until tapped, for reference material. */
   const foldCard = (title, body, o = {}) =>
     `<details class="card fold"><summary><h2>${o.icon ? icon(o.icon) : ''}${esc(title)}${o.count != null ? ` <span class="count">${o.count}</span>` : ''}</h2></summary>${body}</details>`;
-  /** One line saying where the logbook is kept. */
-  const savedNote = () => {
-    if (YY.store.mode !== 'local') return `<p class="saved-note">${icon('check')}<span>Everything you log saves by itself on this Mac, in <code>data/appa.json</code>. Nothing is uploaded.</span></p>`;
+  /** One line saying where the logbook is kept and, with sync on, how the online copy is doing.
+      where: '' (Home, More), 'export' (the page that has the sync buttons) or 'side' (the Mac's sidebar). */
+  YY.savedLine = (where = '') => {
+    const st = YY.sync.status();
+    const mac = YY.store.mode !== 'local';
+    const link = (text) => (where === 'export' ? '' : ` <a href="#/export">${text}</a>`);
+    if (st.state === 'error') return `${icon('alert')}<span>${where === 'side' ? 'Sync has stopped.' : `Sync has stopped: ${esc(st.text)}`}${link('Sort it out')}</span>`;
+    if (st.state !== 'off') return `${icon(st.state === 'busy' ? 'refresh' : 'check')}<span>${esc(where === 'side' ? st.text.replace('Saved on this device and in your online copy. ', '') : st.text)}</span>`;
+    if (where === 'side') return mac ? `${icon('check')}<span>Saved on this Mac in <code>data/appa.json</code></span>` : `${icon('info')}<span>Saved in this browser only.${link('Back it up')}</span>`;
+    if (mac) return `${icon('check')}<span>Everything you log saves by itself on this Mac, in <code>data/appa.json</code>.${link('Turn on sync')}</span>`;
     const last = YY.state.settings.lastBackup;
-    return `<p class="saved-note">${icon('check')}<span>Everything you log saves by itself, on this device only. Nothing is uploaded. ${last ? `Last backup ${esc(fmtDate(last, { month: 'short', day: 'numeric' }))}.` : 'Not backed up yet.'} <a href="#/export">Back up</a></span></p>`;
+    return `${icon('check')}<span>Everything you log saves by itself, on this device only. ${last ? `Last backup ${esc(fmtDate(last, { month: 'short', day: 'numeric' }))}.` : 'Not backed up yet.'}${link('Turn on sync')}</span>`;
   };
+  const savedNote = (where = '') => `<p class="saved-note" data-sync-line="${where}" data-state="${YY.sync.status().state}">${YY.savedLine(where)}</p>`;
   const STATUS_LABEL = { overdue: 'Overdue', soon: 'Due soon', ok: 'On track', unknown: 'No record' };
   const STATUS_TONE = { overdue: 'bad', soon: 'warn', ok: 'ok', unknown: 'muted' };
 
@@ -189,17 +197,22 @@
     const phoneStrip = !local
       ? ''
       : !car.vin && !s.settings.hideRestoreHint
-        ? `<div class="banner news">${icon('upload')}<p>This copy starts with a blank logbook. To bring ${esc(car.nickname)}'s details over, save a backup on the Mac, send it to this device, and restore it here.</p>
-            ${btn('Restore a backup', 'backup:restore', { cls: 'small primary' })}${iconBtn('Dismiss', 'hint:hide', 'x')}</div>`
-        : sinceBackup != null && sinceBackup > 30
+        ? `<div class="banner news">${icon('upload')}<p>This copy starts with a blank logbook. If you turned on sync before, connect again and ${esc(car.nickname)}'s whole logbook comes back. Otherwise restore a backup file.</p>
+            ${YY.sync.cfg ? '' : btn('Get my online copy', 'sync:setup', { cls: 'small primary' })}${btn('Restore a backup', 'backup:restore', { cls: 'small' })}${iconBtn('Dismiss', 'hint:hide', 'x')}</div>`
+        : !YY.sync.cfg && sinceBackup != null && sinceBackup > 30
           ? `<div class="banner">${icon('download')}<p>The logbook on this device was last backed up ${esc(U.relDays(-sinceBackup))}. It is the only copy of what you logged here.</p>
               ${btn('Back up now', 'export:backup', { cls: 'small', data: { files: '1' } })}</div>`
           : '';
 
-    return `${hero}${quick}${phoneStrip}${newsStrip}
+    const syncTrouble =
+      YY.sync.status().state === 'error'
+        ? `<div class="banner">${icon('alert')}<p>Sync has stopped, so new entries are only on this device for now. ${esc(YY.sync.status().text)}</p><a class="btn small" href="#/export"><span>Sort it out</span></a></div>`
+        : '';
+
+    return `${hero}${quick}${syncTrouble}${phoneStrip}${newsStrip}
       <div class="tiles">${tileNext}${tileWatch}${tileRecalls}${tilePaper}</div>
       ${feed.length ? `<div class="cols">${card('Coming up', comingUp)}${card('Recent activity', activity)}</div>` : card('Coming up', comingUp)}
-      ${local ? savedNote() : ''}`;
+      ${local || YY.sync.cfg ? savedNote() : ''}`;
   };
 
   /* =====================================================================
@@ -903,7 +916,20 @@
     const n = (k) => s[k].length;
     const exportBtn = (label, kind, count) => `<button type="button" class="export-row" data-action="export:csv" data-kind="${kind}">${icon('download')}<span><strong>${esc(label)}</strong><small>${count} ${count === 1 ? 'row' : 'rows'} · CSV for Excel, Numbers or Google Sheets</small></span></button>`;
 
-    return `${pageHead('Backup and export', 'Your data is yours. Take it out in a format anything can open.')}
+    const cfg = YY.sync.cfg;
+    const syncCard = card(
+      'Online copy and sync',
+      cfg
+        ? `${savedNote('export')}
+           <p class="prose">Kept in your private GitHub repository <code>${esc(cfg.repo)}</code>${cfg.key ? ', locked with your passphrase' : ''}. Every device you connect shares this one logbook. If the app is removed from the phone, or the phone is replaced, connecting again brings everything back.</p>
+           <p class="actions">${btn('Sync now', 'sync:now', { icon: 'refresh' })}${btn('Disconnect this device', 'sync:off', { cls: 'ghost' })}</p>`
+        : `<p class="prose">Keep a permanent copy of ${esc(s.car.nickname)}'s logbook in a private place online, and let the phone and the Mac share it. If the app is ever removed from the phone, or the phone is replaced, connecting again brings everything back.</p>
+           <p class="actions">${btn('Turn on sync', 'sync:setup', { cls: 'primary', icon: 'refresh' })}</p>`
+    );
+    const online = cfg ? ` With sync on, a copy also goes to your own private GitHub repository${cfg.key ? ', scrambled with your passphrase before it leaves the device' : ''}; nowhere else.` : '';
+
+    return `${pageHead('Backup and export', 'Your data is yours. Keep a copy safe, and take it out in a format anything can open.')}
+      ${syncCard}
       <div class="cols">
         ${card(
           'Spreadsheets',
@@ -934,13 +960,13 @@
         'Where your data lives',
         `<p class="prose">${
           server
-            ? `Everything is saved on this Mac in the <code>yip-yip/data</code> folder: the logbook is <code>appa.json</code>, attachments are in <code>files</code>, and a daily copy is kept in <code>backups</code> for 30 days. Nothing you enter is sent anywhere. The one thing Yip Yip looks up online is NHTSA's public list of recalls and bulletins for the ${esc(String(s.car.year))} ${esc(s.car.make)} ${esc(s.car.model)}; the VIN is not part of that request.`
-            : `This copy of Yip Yip keeps everything on this device, inside the app itself. Nothing you enter is uploaded. Save a backup now and then (to Files, or AirDrop it to your Mac): removing the app from the home screen, or clearing website data, erases the log.${
+            ? `Everything is saved on this Mac in the <code>yip-yip/data</code> folder: the logbook is <code>appa.json</code>, attachments are in <code>files</code>, and a daily copy is kept in <code>backups</code> for 30 days.${cfg ? online : ' Nothing you enter is sent anywhere.'} The one thing Yip Yip looks up online is NHTSA's public list of recalls and bulletins for the ${esc(String(s.car.year))} ${esc(s.car.make)} ${esc(s.car.model)}; the VIN is not part of that request.`
+            : `This copy of Yip Yip keeps everything on this device, inside the app itself. ${cfg ? online.trim() : 'Nothing you enter is uploaded. Save a backup now and then (to Files, or AirDrop it to your Mac), or turn on sync: removing the app from the home screen, or clearing website data, erases what is on the device.'}${
                 s.settings.lastBackup ? ` Last backup: ${fmtDate(s.settings.lastBackup)}.` : ''
               } The one thing it looks up online is NHTSA's public list of recalls and bulletins for the ${esc(String(s.car.year))} ${esc(s.car.make)} ${esc(s.car.model)}.`
         }</p>
          <details class="danger-zone"><summary>Start over</summary>
-           <p class="prose">Erases everything you have logged and goes back to the starting data for ${esc(s.car.nickname)}. Download a backup first.</p>
+           <p class="prose">Erases everything you have logged on this device and goes back to the starting data for ${esc(s.car.nickname)}. Download a backup first. If sync is on, this device is disconnected first, so the online copy is left alone.</p>
            <p class="actions">${btn('Erase my log and start over', 'data:reset', { cls: 'danger' })}</p>
          </details>`
       )}`;

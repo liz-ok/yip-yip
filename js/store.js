@@ -105,6 +105,7 @@
         YY.ui.toast('This browser refused to save. Export a backup now so nothing is lost.', 'bad');
       }
     }
+    if (YY.sync) YY.sync.touch(); // and the online copy follows a moment later, if sync is on
   };
 
   async function push() {
