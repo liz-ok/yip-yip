@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Yip Yip logo: Appa the sky bison flying through a blue sky">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1f86e0"/>
+      <stop offset="0.55" stop-color="#58b8f8"/>
+      <stop offset="1" stop-color="#c4e9ff"/>
+    </linearGradient>
+    <clipPath id="tile"><rect width="512" height="512" rx="112"/></clipPath>
+    <clipPath id="bodyClip"><ellipse cx="235" cy="268" rx="135" ry="80"/></clipPath>
+    <clipPath id="headClip"><circle cx="372" cy="250" r="84"/></clipPath>
+  </defs>
+
+  <g clip-path="url(#tile)">
+    <rect width="512" height="512" fill="url(#sky)"/>
+
+    <!-- sun -->
+    <circle cx="428" cy="84" r="118" fill="#ffffff" opacity=".14"/>
+    <circle cx="428" cy="84" r="72" fill="#ffffff" opacity=".2"/>
+    <circle cx="428" cy="84" r="40" fill="#fff4b8"/>
+
+    <!-- distant clouds -->
+    <g fill="#ffffff" opacity=".7">
+      <ellipse cx="96" cy="112" rx="58" ry="20"/>
+      <circle cx="78" cy="100" r="22"/>
+      <circle cx="112" cy="92" r="28"/>
+      <ellipse cx="300" cy="62" rx="36" ry="11"/>
+      <circle cx="292" cy="55" r="13"/>
+    </g>
+
+    <!-- speed lines -->
+    <g stroke="#ffffff" stroke-width="7" stroke-linecap="round" opacity=".75" transform="rotate(-9 256 270)">
+      <path d="M22 196h62"/>
+      <path d="M4 226h40"/>
+      <path d="M40 352h54"/>
+    </g>
+
+    <!-- Appa -->
+    <g transform="translate(260 258) rotate(-9) scale(.9) translate(-248 -274)">
+      <!-- far-side legs -->
+      <g fill="#e6dcc4">
+        <rect x="186" y="318" width="44" height="72" rx="21" transform="rotate(14 204 320)"/>
+        <rect x="256" y="322" width="44" height="72" rx="21" transform="rotate(14 272 322)"/>
+        <rect x="322" y="312" width="44" height="72" rx="21" transform="rotate(14 338 316)"/>
+      </g>
+
+      <!-- tail -->
+      <path d="M128 244C102 240 82 222 50 224 20 226 6 256 16 280c10 24 54 28 82 16 14-6 22-8 32-10z" fill="#fdf8ec"/>
+      <path d="M126 258c-30-4-56-10-96-6-3 7-3 14 1 20 40-2 66 0 95 2z" fill="#8b5e3c"/>
+
+      <!-- body: brown stripe along the spine, cream below -->
+      <ellipse cx="235" cy="268" rx="135" ry="80" fill="#8b5e3c"/>
+      <g clip-path="url(#bodyClip)">
+        <ellipse cx="235" cy="292" rx="142" ry="82" fill="#fdf8ec"/>
+      </g>
+      <!-- shaggy belly -->
+      <g fill="#fdf8ec">
+        <circle cx="146" cy="312" r="27"/>
+        <circle cx="192" cy="332" r="28"/>
+        <circle cx="244" cy="340" r="28"/>
+        <circle cx="296" cy="332" r="28"/>
+      </g>
+
+      <!-- near-side legs -->
+      <g transform="rotate(14 170 322)">
+        <rect x="148" y="312" width="46" height="78" rx="22" fill="#fdf8ec"/>
+        <g fill="#8b5e3c"><circle cx="159" cy="386" r="5"/><circle cx="171" cy="389" r="5"/><circle cx="183" cy="386" r="5"/></g>
+      </g>
+      <g transform="rotate(14 240 330)">
+        <rect x="218" y="320" width="46" height="78" rx="22" fill="#fdf8ec"/>
+        <g fill="#8b5e3c"><circle cx="229" cy="394" r="5"/><circle cx="241" cy="397" r="5"/><circle cx="253" cy="394" r="5"/></g>
+      </g>
+      <g transform="rotate(14 306 324)">
+        <rect x="284" y="314" width="46" height="78" rx="22" fill="#fdf8ec"/>
+        <g fill="#8b5e3c"><circle cx="295" cy="388" r="5"/><circle cx="307" cy="391" r="5"/><circle cx="319" cy="388" r="5"/></g>
+      </g>
+
+      <!-- horns -->
+      <path d="M298 242c-28-8-42-46-32-84 20 20 34 38 52 46z" fill="#c9a877"/>
+      <path d="M446 242c28-8 42-46 32-84-20 20-34 38-52 46z" fill="#c9a877"/>
+      <path d="M266 158c-3 12-4 24-2 36 6-8 10-17 12-26z" fill="#a8875a"/>
+      <path d="M478 158c3 12 4 24 2 36-6-8-10-17-12-26z" fill="#a8875a"/>
+
+      <!-- head -->
+      <circle cx="372" cy="250" r="84" fill="#fdf8ec"/>
+      <g fill="#fdf8ec">
+        <circle cx="312" cy="306" r="26"/>
+        <circle cx="372" cy="318" r="32"/>
+        <circle cx="432" cy="306" r="26"/>
+      </g>
+
+      <!-- arrow -->
+      <g clip-path="url(#headClip)" fill="#8b5e3c" stroke="#8b5e3c" stroke-width="8" stroke-linejoin="round">
+        <rect x="364" y="150" width="30" height="66"/>
+        <path d="M343 210h72l-36 40z"/>
+      </g>
+
+      <!-- face -->
+      <g fill="#33241b">
+        <ellipse cx="342" cy="264" rx="7.5" ry="9.5"/>
+        <ellipse cx="416" cy="264" rx="7.5" ry="9.5"/>
+        <path d="M352 286c0-9 12-13 27-13s27 4 27 13c0 10-12 17-27 17s-27-7-27-17z"/>
+      </g>
+      <g fill="#ffffff">
+        <circle cx="339.5" cy="260.5" r="2.8"/>
+        <circle cx="413.5" cy="260.5" r="2.8"/>
+        <ellipse cx="370" cy="281" rx="7" ry="2.6" opacity=".35"/>
+      </g>
+      <path d="M338 314c12 14 26 20 41 20s29-6 41-20" fill="none" stroke="#33241b" stroke-width="5.5" stroke-linecap="round"/>
+    </g>
+
+    <!-- cloud bank -->
+    <g fill="#ffffff">
+      <circle cx="40" cy="486" r="62" opacity=".95"/>
+      <circle cx="136" cy="508" r="70" opacity=".95"/>
+      <circle cx="250" cy="512" r="58" opacity=".95"/>
+      <circle cx="356" cy="516" r="74" opacity=".95"/>
+      <circle cx="470" cy="488" r="66" opacity=".95"/>
+    </g>
+  </g>
+</svg>
