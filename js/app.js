@@ -5,16 +5,19 @@
   const U = YY.util;
   const { esc, icon } = U;
 
+  // The first four are the everyday screens. The rest sit behind "More" on a phone.
   const NAV = [
     { id: 'dashboard', label: () => 'Home', icon: 'home' },
-    { id: 'about', label: () => `About ${YY.state.car.nickname}`, short: 'About', icon: 'id' },
     { id: 'maintenance', label: () => 'Maintenance', short: 'Service', icon: 'wrench' },
     { id: 'problems', label: () => 'Problems', icon: 'alert' },
-    { id: 'mileage', label: () => 'Mileage', icon: 'gauge' },
     { id: 'insurance', label: () => 'Insurance', icon: 'shield' },
-    { id: 'manuals', label: () => 'Manuals', icon: 'book' },
-    { id: 'export', label: () => 'Backup and export', short: 'Export', icon: 'download' },
+    { id: 'about', label: () => `About ${YY.state.car.nickname}`, icon: 'id', more: true, hint: 'Passport, specs, part numbers and the story so far' },
+    { id: 'mileage', label: () => 'Mileage', icon: 'gauge', more: true, hint: 'Odometer readings and how much you drive' },
+    { id: 'manuals', label: () => 'Manuals', icon: 'book', more: true, hint: 'Owner’s manual, how-to guides and your own PDFs' },
+    { id: 'export', label: () => 'Backup and export', icon: 'download', more: true, hint: 'Save a backup, spreadsheets, a printable report' },
   ];
+  YY.NAV = NAV;
+  const TITLES = { glovebox: 'Glovebox card', report: 'Report', more: 'More' };
 
   function route() {
     const [id, sub] = location.hash.replace(/^#\/?/, '').split('/');
@@ -32,12 +35,15 @@
   function renderNav(active) {
     const b = badges();
     const current = { report: 'export', glovebox: 'insurance' }[active] || active;
-    const link = (n, short) =>
-      `<a href="#/${n.id}" class="${n.id === current ? 'active' : ''}"${n.id === current ? ' aria-current="page"' : ''}>
+    const link = (n, short, on = n.id === current) =>
+      `<a href="#/${n.id}" class="${on ? 'active' : ''}"${on ? ' aria-current="page"' : ''}>
         ${icon(n.icon)}<span>${esc(short ? n.short || n.label() : n.label())}</span>${b[n.id] ? `<b class="badge" aria-label="${b[n.id]} need attention">${b[n.id]}</b>` : ''}
       </a>`;
-    document.getElementById('nav').innerHTML = NAV.map((n) => link(n, false)).join('');
-    document.getElementById('tabbar').innerHTML = NAV.map((n) => link(n, true)).join('');
+    const main = NAV.filter((n) => !n.more);
+    const more = NAV.filter((n) => n.more);
+    document.getElementById('nav').innerHTML = main.map((n) => link(n, false)).join('') + '<span class="nav-sep" aria-hidden="true"></span>' + more.map((n) => link(n, false)).join('');
+    const inMore = current === 'more' || more.some((n) => n.id === current);
+    document.getElementById('tabbar').innerHTML = main.map((n) => link(n, true)).join('') + link({ id: 'more', label: () => 'More', icon: 'more' }, true, inMore);
     document.getElementById('brand-sub').textContent = `${YY.state.car.nickname}'s flight log`;
     document.getElementById('save-state').innerHTML =
       YY.store.mode === 'server' ? `${icon('check')}<span>Saved on this Mac in <code>data/appa.json</code></span>` : `${icon('info')}<span>Saved in this browser only. <a href="#/export">Back it up</a></span>`;
@@ -63,7 +69,7 @@
 
     view.innerHTML = YY.views[r.id](r.sub);
     document.body.dataset.route = r.id;
-    document.title = r.id === 'dashboard' ? 'Yip Yip' : `${(NAV.find((n) => n.id === r.id) || { label: () => (r.id === 'glovebox' ? 'Glovebox card' : 'Report') }).label()} · Yip Yip`;
+    document.title = r.id === 'dashboard' ? 'Yip Yip' : `${TITLES[r.id] || NAV.find((n) => n.id === r.id).label()} · Yip Yip`;
     renderNav(r.id);
     hydrateFiles();
 

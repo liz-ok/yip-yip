@@ -23,6 +23,15 @@
   const card = (title, body, o = {}) =>
     `<section class="card ${o.cls || ''}">${title ? `<header class="card-head"><h2>${esc(title)}</h2>${o.actions ? `<div class="actions">${o.actions}</div>` : ''}</header>` : ''}${body}</section>`;
   const carLine = (car) => `${car.year} ${car.make} ${car.model}`;
+  /** A card that stays shut until tapped, for reference material. */
+  const foldCard = (title, body, o = {}) =>
+    `<details class="card fold"><summary><h2>${o.icon ? icon(o.icon) : ''}${esc(title)}${o.count != null ? ` <span class="count">${o.count}</span>` : ''}</h2></summary>${body}</details>`;
+  /** One line saying where the logbook is kept. */
+  const savedNote = () => {
+    if (YY.store.mode !== 'local') return `<p class="saved-note">${icon('check')}<span>Everything you log saves by itself on this Mac, in <code>data/appa.json</code>. Nothing is uploaded.</span></p>`;
+    const last = YY.state.settings.lastBackup;
+    return `<p class="saved-note">${icon('check')}<span>Everything you log saves by itself, on this device only. Nothing is uploaded. ${last ? `Last backup ${esc(fmtDate(last, { month: 'short', day: 'numeric' }))}.` : 'Not backed up yet.'} <a href="#/export">Back up</a></span></p>`;
+  };
   const STATUS_LABEL = { overdue: 'Overdue', soon: 'Due soon', ok: 'On track', unknown: 'No record' };
   const STATUS_TONE = { overdue: 'bad', soon: 'warn', ok: 'ok', unknown: 'muted' };
 
@@ -54,14 +63,13 @@
     const recallsTodo = s.recalls.filter((r) => r.status === 'unknown' || r.status === 'open');
     const ins = s.insurance;
     const today = U.today();
-    const checked = YY.updates.whenText();
 
     let mood;
-    if (odo.value == null) mood = `Tell me ${esc(car.nickname)}'s odometer reading and I can start working out what is due.`;
-    else if (odo.stale) mood = `The last real odometer reading on file is from ${fmtDate(odo.actualDate, { month: 'short', year: 'numeric' })}. Update it and the schedule below gets accurate.`;
-    else if (attention.length) mood = `${attention.length} ${attention.length === 1 ? 'item needs' : 'items need'} attention. Details below.`;
-    else if (!known.length) mood = 'Log the last oil change or any past service to start the maintenance clock.';
-    else mood = 'Everything on the schedule is on track. Yip yip!';
+    if (odo.value == null) mood = `Add ${esc(car.nickname)}'s odometer reading to start the schedule.`;
+    else if (odo.stale) mood = `The odometer was last read in ${fmtDate(odo.actualDate, { month: 'short', year: 'numeric' })}. Update it so the schedule is right.`;
+    else if (attention.length) mood = `${attention.length} ${attention.length === 1 ? 'item needs' : 'items need'} attention.`;
+    else if (!known.length) mood = 'Log a past service to start the maintenance clock.';
+    else mood = 'Everything is on track. Yip yip!';
 
     const odoCard =
       odo.value == null
@@ -118,7 +126,7 @@
     const tileRecalls = `<a class="tile ${recallsTodo.some((r) => r.status === 'open') ? 'bad' : recallsTodo.length ? 'warn' : 'ok'}" href="#/problems/recalls">
         <span class="tile-label">${icon('info')}Recalls</span>
         <strong>${recallsTodo.length ? `${recallsTodo.length} of ${s.recalls.length} to check` : 'All sorted'}</strong>
-        <span class="tile-note">${recallsTodo.length ? 'Look up the VIN, then mark each one' : `${s.recalls.length} campaigns reviewed`}${checked ? ` · list checked ${esc(checked)}` : ''}</span>
+        <span class="tile-note">${recallsTodo.length ? 'Look up the VIN, then mark each one' : `${s.recalls.length} campaigns reviewed`}</span>
       </a>`;
 
     const news = s.feed && s.feed.news;
@@ -140,7 +148,7 @@
       </a>`;
 
     /* coming up */
-    const shortlist = known.slice(0, 6);
+    const shortlist = known.slice(0, 3);
     const comingUp = shortlist.length
       ? `<ul class="rows">${shortlist
           .map(
@@ -161,28 +169,8 @@
           btn('Open the schedule', 'go', { data: { href: '#/maintenance' }, icon: 'calendar' })
         );
 
-    /* watch list */
-    const watch = active.length
-      ? `<ul class="rows">${active
-          .map((p) => {
-            const st = calc.problemStatus(p.status);
-            const last = [...p.events].sort((a, b) => (a.date < b.date ? 1 : -1))[0];
-            const lights = p.events.filter((e) => e.type === 'light_on').length;
-            return `<li class="row">
-              <span class="dot ${st.tone}" aria-hidden="true"></span>
-              <div class="row-main">
-                <strong>${esc(p.title)} ${p.code ? `<span class="code">${esc(p.code)}</span>` : ''}</strong>
-                <span class="meta">${esc(st.label)}${lights ? ` · light seen ${lights} ${lights === 1 ? 'time' : 'times'}` : ''}${last ? ` · last entry ${fmtDate(last.date, { month: 'short', day: 'numeric' })}` : ' · no entries yet'}</span>
-              </div>
-              ${btn('Log', 'event:add', { cls: 'small', icon: 'plus', data: { problem: p.id } })}
-            </li>`;
-          })
-          .join('')}</ul>
-          <p class="card-foot"><a href="#/problems">Problem log${icon('chevron')}</a></p>`
-      : empty('No open problems. Long may it last.');
-
     /* activity */
-    const feed = calc.activity(7);
+    const feed = calc.activity(5);
     const activity = feed.length
       ? `<ol class="feed">${feed
           .map(
@@ -194,22 +182,6 @@
           )
           .join('')}</ol>`
       : empty('Nothing logged yet. Your services, problem notes and odometer checks will show up here.');
-
-    /* costs */
-    const c = calc.costs();
-    const types = Object.entries(c.byType).sort((a, b) => b[1] - a[1]);
-    const maxType = types.length ? types[0][1] : 0;
-    const costs = `<div class="stat-pair">
-        <div><span class="stat-label">Spent in ${c.year}</span><strong class="stat-num">${fmtMoney(c.ytd) || '$0'}</strong></div>
-        <div><span class="stat-label">All logged</span><strong class="stat-num">${fmtMoney(c.all) || '$0'}</strong></div>
-      </div>
-      ${
-        types.length
-          ? `<ul class="bars">${types
-              .map(([t, v]) => `<li><span>${esc(calc.serviceType(t).label)}</span><div class="bar"><i style="width:${Math.max(4, Math.round((v / maxType) * 100))}%"></i></div><b>${fmtMoney(v)}</b></li>`)
-              .join('')}</ul>`
-          : '<p class="meta">Add a cost when you log a service and the totals build up here.</p>'
-      }`;
 
     /* the phone copy keeps its own logbook, so it needs loading once and backing up now and then */
     const local = YY.store.mode === 'local';
@@ -226,14 +198,8 @@
 
     return `${hero}${quick}${phoneStrip}${newsStrip}
       <div class="tiles">${tileNext}${tileWatch}${tileRecalls}${tilePaper}</div>
-      <div class="cols">
-        ${card('Coming up', comingUp)}
-        ${card('Watch list', watch)}
-      </div>
-      <div class="cols">
-        ${card('Recent activity', activity)}
-        ${card('Running costs', costs)}
-      </div>`;
+      ${feed.length ? `<div class="cols">${card('Coming up', comingUp)}${card('Recent activity', activity)}</div>` : card('Coming up', comingUp)}
+      ${local ? savedNote() : ''}`;
   };
 
   /* =====================================================================
@@ -273,10 +239,7 @@
     </section>`;
 
     const vinParts = (car.vinParts || []).length
-      ? card(
-          'Reading the VIN',
-          `<ol class="vin-parts">${car.vinParts.map((p) => `<li><code>${esc(p.chars)}</code><span>${esc(p.label)}</span></li>`).join('')}</ol>`
-        )
+      ? foldCard('Reading the VIN', `<ol class="vin-parts">${car.vinParts.map((p) => `<li><code>${esc(p.chars)}</code><span>${esc(p.label)}</span></li>`).join('')}</ol>`)
       : '';
 
     const storyItems = [...(car.story || [])].sort((a, b) => ((a.date || '') < (b.date || '') ? -1 : 1));
@@ -302,23 +265,23 @@
       { actions: btn('Add a checkpoint', 'story:add', { cls: 'small', icon: 'plus' }) }
     );
 
+    // plate, colour and interior are on the passport above, so they are not repeated here
     const detailRows = [
-      ['Plate', [car.plate, car.plateState].filter(Boolean).join(' · ')],
-      ['Exterior colour', car.color],
-      ['Interior', car.interior],
       ['Bought on', car.purchaseDate ? fmtDate(car.purchaseDate) : ''],
       ['Odometer when bought', U.num(car.purchaseMiles) != null ? fmtMiles(car.purchaseMiles) + ' mi' : ''],
-      ['First sold new (in service)', car.inServiceDate ? fmtDate(car.inServiceDate) : ''],
+      ['First sold new', car.inServiceDate ? fmtDate(car.inServiceDate) : ''],
       ['Registration renews', car.registrationDue ? fmtDate(car.registrationDue) : ''],
       ['Tires on the car now', car.tireModel],
       ['Tires fitted', [car.tireDate ? fmtDate(car.tireDate) : '', U.num(car.tireMiles) != null ? fmtMiles(car.tireMiles) + ' mi' : ''].filter(Boolean).join(' at ')],
       ['Notes', car.notes],
     ];
-    const missing = detailRows.filter((r) => !r[1]).length;
+    const filled = detailRows.filter((r) => r[1]);
+    const unset = detailRows.filter((r) => !r[1]).map((r) => r[0].toLowerCase());
+    if (!car.plate) unset.unshift('plate');
     const details = card(
       'My details',
-      `<dl class="kv">${detailRows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd class="${v ? '' : 'dim'}">${v ? U.multiline(v) : 'Not set'}</dd></div>`).join('')}</dl>
-       ${missing > 4 ? '<p class="meta">These are the things only you know. Fill in what you can; everything is optional.</p>' : ''}`,
+      `${filled.length ? `<dl class="kv">${filled.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${U.multiline(v)}</dd></div>`).join('')}</dl>` : ''}
+       ${unset.length ? `<p class="meta">Not filled in yet: ${esc(unset.join(', '))}. All optional.</p>` : ''}`,
       { actions: btn('Edit', 'car:edit', { cls: 'small', icon: 'edit' }) }
     );
 
@@ -330,7 +293,7 @@
     }
     const specs = groups
       .map((g) =>
-        card(
+        foldCard(
           g.name,
           `<dl class="kv specs">${g.rows
             .map(
@@ -340,20 +303,25 @@
                 ${iconBtn(`Edit ${r.label}`, 'spec:edit', 'edit', { id: r.id })}
               </div>`
             )
-            .join('')}</dl>`
+            .join('')}</dl>`,
+          { count: g.rows.length }
         )
       )
       .join('');
 
-    return `${pageHead(`About ${car.nickname}`, `The essentials of your ${esc(carLine(car))}, so you never have to dig for a part number again.`, btn('Add a spec', 'spec:add', { icon: 'plus' }))}
+    return `${pageHead(`About ${car.nickname}`, `The essentials of your ${esc(carLine(car))}, so you never have to dig for a part number again.`)}
       <div class="cols wide-left">
         ${passport}
-        <div class="stack">${vinParts}</div>
+        <div class="stack">${details}${vinParts}</div>
       </div>
       ${story}
-      ${details}
-      <div class="cols">${specs}</div>
-      ${car.specsSource ? `<p class="footnote">${esc(car.specsSource)}</p>` : ''}`;
+      <section class="group">
+        <h2>Specs and part numbers</h2>
+        <p class="meta">Fluids, capacities, sizes and part numbers. Tap a group to open it.</p>
+        <div class="cols">${specs}</div>
+        <p class="actions">${btn('Add a spec', 'spec:add', { cls: 'small', icon: 'plus' })}</p>
+        ${car.specsSource ? `<p class="footnote">${esc(car.specsSource)}</p>` : ''}
+      </section>`;
   };
 
   /* =====================================================================
@@ -362,16 +330,21 @@
   function dueRow(d) {
     const it = d.item;
     const unknown = d.status === 'unknown';
+    const urgent = d.status === 'overdue' || d.status === 'soon';
+    const facts = [calc.intervalText(it), lastText(d)].filter(Boolean).join(' · ');
     return `<li class="due ${STATUS_TONE[d.status]}">
       <div class="due-main">
-        <h3>${esc(it.title)}${it.code ? ` <span class="code">${esc(it.code)}</span>` : ''}</h3>
-        <p class="due-text">${unknown ? 'No record yet' : esc(calc.dueText(d))}${d.assumed ? ' <span class="meta">(assumed)</span>' : ''}</p>
+        <h3>${esc(it.title)}</h3>
+        <p class="due-text">${unknown ? esc(calc.intervalText(it) || 'No record yet') : esc(calc.dueText(d))}${d.assumed ? ' <span class="meta">(assumed)</span>' : ''}</p>
         ${progress(d)}
-        <p class="meta">${esc(calc.intervalText(it))}${lastText(d) ? ' · ' + esc(lastText(d)) : ''}</p>
-        ${it.notes ? `<p class="due-notes">${U.multiline(it.notes)}</p>` : ''}
+        <details class="due-more">
+          <summary>Details</summary>
+          <p class="meta">${esc(facts)}${it.code ? ` <span class="code">${esc(it.code)}</span>` : ''}</p>
+          ${it.notes ? `<p class="due-notes">${U.multiline(it.notes)}</p>` : ''}
+        </details>
       </div>
       <div class="due-actions">
-        ${pill(STATUS_LABEL[d.status], STATUS_TONE[d.status])}
+        ${urgent ? pill(STATUS_LABEL[d.status], STATUS_TONE[d.status]) : ''}
         <div class="actions">
           ${btn(unknown ? 'Log it' : 'Done', 'service:add', { cls: 'small', icon: 'check', data: { schedule: it.id } })}
           ${iconBtn(`Edit ${it.title}`, 'schedule:edit', 'edit', { id: it.id })}
@@ -400,26 +373,30 @@
       const attention = up.filter((d) => d.status === 'overdue' || d.status === 'soon');
       const ok = up.filter((d) => d.status === 'ok');
       const unknown = up.filter((d) => d.status === 'unknown');
-      const group = (title, lede, list) => (list.length ? `<section class="group"><h2>${esc(title)} <span class="count">${list.length}</span></h2>${lede ? `<p class="meta">${lede}</p>` : ''}<ul class="dues">${list.map(dueRow).join('')}</ul></section>` : '');
+      const rows = (list) => `<ul class="dues">${list.map(dueRow).join('')}</ul>`;
+      const group = (title, list) => (list.length ? `<section class="group"><h2>${esc(title)} <span class="count">${list.length}</span></h2>${rows(list)}</section>` : '');
+      const assumed = up.some((d) => d.assumed);
       body = `${
         odo.value == null
           ? `<div class="banner">${icon('gauge')}<p>Add ${esc(s.car.nickname)}'s current odometer reading so mileage-based items can be worked out.</p>${btn('Set odometer', 'odo:add', { cls: 'small primary' })}</div>`
           : ''
       }
-      ${group('Needs attention', '', attention)}
-      ${group('On track', '', ok)}
-      ${group(
-        'No record yet',
-        'Honda does not publish fixed intervals for this car: the dashboard Maintenance Minder decides. These are sensible typical intervals. Tap “Log it” for anything you know was done, even roughly, and the clock starts from there.',
-        unknown
-      )}
+      ${group('Needs attention', attention)}
+      ${group('On track', ok)}
+      ${
+        unknown.length
+          ? `<details class="group fold"><summary><h2>No record yet <span class="count">${unknown.length}</span></h2></summary>
+              <p class="meta">Tap “Log it” for anything you know was done, even roughly, and its clock starts from there.</p>${rows(unknown)}</details>`
+          : ''
+      }
+      <p class="footnote">${assumed ? '“Assumed” means there is no record, so Yip Yip counts from new. Tap Done once it has been done and the date resets. ' : ''}Honda does not publish fixed intervals for this car (the dashboard Maintenance Minder decides), so these are typical ones. Change any of them with the pencil.</p>
       <p class="actions">${btn('Add a reminder', 'schedule:add', { icon: 'plus' })}</p>`;
     } else {
       const list = [...s.services].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (b.miles || 0) - (a.miles || 0)));
       if (!list.length) {
         body = empty(
-          `No services logged yet. Add what you remember about ${esc(s.car.nickname)}'s past: rough dates and mileage are fine, and you can fix them later.`,
-          btn('Log a service', 'service:add', { cls: 'primary', icon: 'plus' })
+          `Nothing logged yet. No service records came with ${esc(s.car.nickname)}: free public sources do not carry them. A Honda dealer can usually print the service history from the VIN, and a Carfax or AutoCheck report often lists past services. Add what you find or remember; rough dates are fine.`,
+          btn('Log a service', 'service:add', { cls: 'primary', icon: 'plus' }) + `<a class="btn" href="#/about"><span>What is known about ${esc(s.car.nickname)}’s past</span></a>`
         );
       } else {
         const used = [...new Set(list.map((v) => v.category))];
@@ -436,7 +413,11 @@
           g.rows.push(v);
           g.total += U.num(v.cost) || 0;
         }
-        body = `${chips}${years
+        const c = calc.costs();
+        const spent = c.all
+          ? `<div class="stat-pair spent"><div><span class="stat-label">Spent in ${c.year}</span><strong class="stat-num">${fmtMoney(c.ytd) || '$0'}</strong></div><div><span class="stat-label">All logged</span><strong class="stat-num">${fmtMoney(c.all)}</strong></div></div>`
+          : '';
+        body = `${spent}${chips}${years
           .map(
             (g) => `<section class="group hist-year">
               <h2>${esc(g.y)} <span class="count">${g.rows.length}</span>${g.total ? `<span class="year-total">${fmtMoney(g.total)}</span>` : ''}</h2>
@@ -481,53 +462,83 @@
 
   function problemCard(p) {
     const st = calc.problemStatus(p.status);
+    const live = p.status !== 'resolved';
     const events = [...p.events].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
     const count = (t) => p.events.filter((e) => e.type === t).length;
     const lastOn = events.find((e) => e.type === 'light_on');
     const today = U.today();
     const first = [p.firstNoticed ? fmtDate(p.firstNoticed) : '', U.num(p.firstMiles) != null ? `${fmtMiles(p.firstMiles)} mi` : ''].filter(Boolean).join(' at ');
 
-    const stats = `<div class="pstats">
-      <div><strong>${count('light_on')}</strong><span>times the light came on</span></div>
-      <div><strong>${lastOn ? U.daysBetween(lastOn.date, today) : '—'}</strong><span>days since the last light</span></div>
-      <div><strong>${count('symptom')}</strong><span>symptoms noted</span></div>
-      <div><strong>${count('measure')}</strong><span>measures taken</span></div>
-    </div>`;
+    // the numbers only mean something once there are entries
+    const stats = events.length
+      ? `<div class="pstats">
+          <div><strong>${count('light_on')}</strong><span>times the light came on</span></div>
+          <div><strong>${lastOn ? U.daysBetween(lastOn.date, today) : '—'}</strong><span>days since the last light</span></div>
+          <div><strong>${count('symptom')}</strong><span>symptoms noted</span></div>
+          <div><strong>${count('measure')}</strong><span>measures taken</span></div>
+        </div>`
+      : '';
 
-    const quick = `<div class="quick small">
-      ${YY.EVENT_TYPES.slice(0, 5)
-        .map((t) => btn(t.label, 'event:add', { cls: 'small', icon: t.icon, data: { problem: p.id, type: t.value } }))
-        .join('')}
-      ${btn('Note', 'event:add', { cls: 'small', icon: 'note', data: { problem: p.id, type: 'note' } })}
-    </div>`;
+    const quick = `<h3 class="sub">Log what happened</h3>
+      <div class="quick small">
+        ${YY.EVENT_TYPES.filter((t) => t.short)
+          .map((t) => btn(t.short, 'event:add', { cls: 'small', icon: t.icon, data: { problem: p.id, type: t.value } }))
+          .join('')}
+        ${btn('Other', 'event:add', { cls: 'small', icon: 'plus', data: { problem: p.id, type: 'note' } })}
+      </div>`;
 
+    const entry = (e) => {
+      const t = calc.eventType(e.type);
+      return `<li class="${t.tone}">
+        <span class="tl-ic">${icon(t.icon)}</span>
+        <div class="tl-main">
+          <strong>${esc(t.label)}</strong>
+          <span class="meta">${fmtDate(e.date)}${U.num(e.miles) != null ? ` · ${fmtMiles(e.miles)} mi` : ''}</span>
+          ${e.note ? `<p>${U.multiline(e.note)}</p>` : ''}
+        </div>
+        ${iconBtn('Edit entry', 'event:edit', 'edit', { problem: p.id, id: e.id })}
+      </li>`;
+    };
+    const SHOW = 4;
+    const older = events.length - SHOW;
     const timeline = events.length
-      ? `<ol class="timeline">${events
-          .map((e) => {
-            const t = calc.eventType(e.type);
-            return `<li class="${t.tone}">
-              <span class="tl-ic">${icon(t.icon)}</span>
-              <div class="tl-main">
-                <strong>${esc(t.label)}</strong>
-                <span class="meta">${fmtDate(e.date)}${U.num(e.miles) != null ? ` · ${fmtMiles(e.miles)} mi` : ''}</span>
-                ${e.note ? `<p>${U.multiline(e.note)}</p>` : ''}
-              </div>
-              ${iconBtn('Edit entry', 'event:edit', 'edit', { problem: p.id, id: e.id })}
-            </li>`;
-          })
-          .join('')}</ol>`
-      : '<p class="meta">No entries yet. Use the buttons above whenever something happens, even small things: patterns only show up when they are written down.</p>';
+      ? `<ol class="timeline">${events.slice(0, SHOW).map(entry).join('')}</ol>${
+          older > 0 ? `<details class="fold older"><summary><h3>${older} older ${older === 1 ? 'entry' : 'entries'}</h3></summary><ol class="timeline">${events.slice(SHOW).map(entry).join('')}</ol></details>` : ''
+        }`
+      : `<p class="meta">${live ? 'Nothing logged yet. Tap a button whenever something happens, even small things: patterns only show up once they are written down.' : 'Nothing was logged.'}</p>`;
 
+    // background reading stays folded away until wanted
+    const fold = (title, ic, body) => `<details class="fold pfold"><summary><h3>${icon(ic)}<span>${esc(title)}</span></h3></summary>${body}</details>`;
     const rel = YY.updates.related(p);
     const words = rel ? rel.terms.map((t) => (t === String(p.code || '').toLowerCase() ? p.code : t)).join(' or ') : '';
     const relBits = rel ? [rel.bulletins.length ? plural(rel.bulletins.length, 'Honda bulletin') : '', rel.complaints ? plural(rel.complaints, 'owner complaint') : ''].filter(Boolean) : [];
-    const related = rel
-      ? `<details class="related">
-          <summary>${icon('search')}<span>NHTSA has ${relBits.join(' and ')} mentioning ${esc(words)}</span></summary>
-          ${rel.bulletins.length ? `<ul class="tsbs">${rel.bulletins.map(bulletinRow).join('')}</ul>` : ''}
-          <p class="meta">Counted across all ${esc(String(YY.state.car.year))} ${esc(YY.state.car.model)}s at the last online check. Change the search words under Edit.</p>
-        </details>`
-      : '';
+    const folds = [
+      p.description || p.tips
+        ? fold(
+            'What it is',
+            'info',
+            `${p.description ? `<p class="prose">${U.multiline(p.description)}</p>` : ''}${p.tips ? `<div class="callout tip"><h3>${icon('bulb')}Good to know</h3><p>${U.multiline(p.tips)}</p></div>` : ''}`
+          )
+        : '',
+      p.plan || p.watch
+        ? fold(
+            'My plan, and when to stop',
+            'eye',
+            `<div class="notes-2">
+              ${p.plan ? `<div class="callout plan"><h3>${icon('eye')}My plan</h3><p>${U.multiline(p.plan)}</p></div>` : ''}
+              ${p.watch ? `<div class="callout stop"><h3>${icon('alert')}Stop monitoring and repair if</h3><p>${U.multiline(p.watch)}</p></div>` : ''}
+            </div>`
+          )
+        : '',
+      relBits.length
+        ? fold(
+            `NHTSA has ${relBits.join(' and ')}`,
+            'search',
+            `<p class="meta">Mentioning ${esc(words)}, counted across all ${esc(String(YY.state.car.year))} ${esc(YY.state.car.model)}s at the last online check. Change the search words under Edit.</p>
+             ${rel.bulletins.length ? `<ul class="tsbs">${rel.bulletins.map(bulletinRow).join('')}</ul>` : ''}`
+          )
+        : '',
+    ].join('');
 
     return `<article class="card problem ${st.tone}" id="p-${esc(p.id)}">
       <header class="card-head">
@@ -537,22 +548,16 @@
         </div>
         <div class="actions">${pill(st.label, st.tone)}${btn('Edit', 'problem:edit', { cls: 'small', icon: 'edit', data: { id: p.id } })}</div>
       </header>
-      ${p.description ? `<p class="prose">${U.multiline(p.description)}</p>` : ''}
-      ${p.tips ? `<div class="callout tip"><h3>${icon('bulb')}Good to know</h3><p>${U.multiline(p.tips)}</p></div>` : ''}
-      <div class="notes-2">
-        ${p.plan ? `<div class="callout plan"><h3>${icon('eye')}My plan</h3><p>${U.multiline(p.plan)}</p></div>` : ''}
-        ${p.watch ? `<div class="callout stop"><h3>${icon('alert')}Stop monitoring and repair if</h3><p>${U.multiline(p.watch)}</p></div>` : ''}
-      </div>
-      ${related}
-      ${p.status === 'resolved' ? '' : stats}
-      <h3 class="sub">Log</h3>
-      ${p.status === 'resolved' ? '' : quick}
+      ${live ? stats : ''}
+      ${live ? quick : ''}
       ${timeline}
+      ${folds ? `<div class="pfolds">${folds}</div>` : ''}
     </article>`;
   }
 
-  V.problems = function () {
+  V.problems = function (sub) {
     const s = YY.state;
+    const tab = sub === 'recalls' || sub === 'updates' ? sub : 'mine';
     const active = s.problems.filter((p) => p.status !== 'resolved');
     const resolved = s.problems.filter((p) => p.status === 'resolved');
     const todo = s.recalls.filter((r) => r.status === 'unknown' || r.status === 'open').length;
@@ -561,15 +566,31 @@
     const feed = s.feed || {};
     const checked = upd.whenText();
     const model = `${esc(String(s.car.year))} ${esc(s.car.make)} ${esc(s.car.model)}`;
-    const checkBtn = `<button type="button" class="btn small${upd.busy ? ' busy' : ''}" data-action="updates:check"${upd.busy ? ' disabled' : ''}>${icon('refresh')}<span>${upd.busy ? 'Checking…' : 'Check for updates'}</span></button>`;
-    const newestFirst = [...s.recalls].sort((x, y) => (x.date < y.date ? 1 : x.date > y.date ? -1 : 0));
+    const checkBtn = `<button type="button" class="btn${upd.busy ? ' busy' : ''}" data-action="updates:check"${upd.busy ? ' disabled' : ''}>${icon('refresh')}<span>${upd.busy ? 'Checking…' : 'Check for updates'}</span></button>`;
+    const autoLine = `<label class="check-line"><input type="checkbox" data-change="updates:auto"${s.settings.autoCheck === false ? '' : ' checked'}><span>Check NHTSA for updates about once a week when Yip Yip is open</span></label>`;
+    const checkedLine = `<p class="meta upd-line">${checked ? `Checked with NHTSA ${esc(checked)}.` : 'Not checked online yet.'} Only “${model}” is sent, never the VIN.</p>`;
 
-    const recalls = `<section class="card" id="recalls">
+    const head = pageHead('Problems', 'Your own watch list, safety recalls, and what is known about this model.', tab === 'mine' ? btn('New problem', 'problem:add', { cls: 'primary', icon: 'plus' }) : checkBtn);
+    const tabs = `<nav class="tabs" aria-label="Problem views">
+      <a href="#/problems" class="${tab === 'mine' ? 'active' : ''}">My problems<span class="count">${active.length || ''}</span></a>
+      <a href="#/problems/recalls" class="${tab === 'recalls' ? 'active' : ''}">Recalls<span class="count">${todo || ''}</span></a>
+      <a href="#/problems/updates" class="${tab === 'updates' ? 'active' : ''}">Known issues</a>
+    </nav>`;
+
+    if (tab === 'mine') {
+      return `${head}${tabs}
+        ${active.length ? active.map(problemCard).join('') : empty('No open problems. If something starts acting up, add it here and log what you see.')}
+        ${resolved.length ? `<section class="group"><h2>Resolved <span class="count">${resolved.length}</span></h2>${resolved.map(problemCard).join('')}</section>` : ''}`;
+    }
+
+    if (tab === 'recalls') {
+      const newestFirst = [...s.recalls].sort((x, y) => (x.date < y.date ? 1 : x.date > y.date ? -1 : 0));
+      return `${head}${tabs}
+        <section class="card">
           <header class="card-head">
             <div><h2>Safety recalls</h2><p class="meta">${s.recalls.length} campaigns cover ${esc(String(s.car.year))} ${esc(s.car.model)}s in general${todo ? `; ${todo} still to check for ${esc(s.car.nickname)}` : ''}.</p></div>
-            <div class="actions">${checkBtn}</div>
           </header>
-          <p class="prose">Safety recall repairs are free at any Honda dealer. This list updates itself from NHTSA, but it is by model year, so the VIN lookup is what tells you which ones are actually open on ${esc(s.car.nickname)}. When a new one shows up, look up the VIN and set its status here.</p>
+          <p class="prose">Recall repairs are free at any Honda dealer. This list is for every ${esc(String(s.car.year))} ${esc(s.car.model)}, so the VIN lookup is what tells you which ones are open on ${esc(s.car.nickname)}. Look it up, then set each status here.</p>
           <p class="actions">
             <a class="btn small" href="https://www.nhtsa.gov/recalls" target="_blank" rel="noopener">${icon('link')}<span>NHTSA VIN lookup</span></a>
             <a class="btn small" href="https://mygarage.honda.com/s/recall-search?brand=honda" target="_blank" rel="noopener">${icon('link')}<span>Honda VIN lookup</span></a>
@@ -599,8 +620,10 @@
               </li>`;
             })
             .join('')}</ul>
-          <p class="meta upd-line">${checked ? `List checked with NHTSA ${esc(checked)}.` : 'Not checked online yet.'} Only “${model}” is sent, never the VIN.</p>
-        </section>`;
+          ${checkedLine}
+        </section>
+        ${autoLine}`;
+    }
 
     /* what NHTSA knows about this model beyond recalls */
     const invs = feed.investigations || [];
@@ -632,23 +655,17 @@
     const cmp = feed.complaints;
     const known =
       invs.length || tsbs.length
-        ? `<section class="card" id="updates">
+        ? `<section class="card known">
             <header class="card-head">
               <div><h2>Known issues on the ${esc(String(s.car.year))} ${esc(s.car.model)}</h2><p class="meta">From NHTSA, for the whole model line. Some of it applies only to other trims or transmissions.</p></div>
             </header>
             ${investigations}
             ${bulletins}
             ${cmp ? `<p class="meta upd-line">${cmp.total.toLocaleString('en-US')} owner complaints are on file with NHTSA for this model${cmp.newest ? `, the newest from ${fmtDate(cmp.newest)}` : ''}.</p>` : ''}
+            ${checkedLine}
           </section>`
-        : '';
-    const autoLine = `<label class="check-line"><input type="checkbox" data-change="updates:auto"${s.settings.autoCheck === false ? '' : ' checked'}><span>Check NHTSA for updates about once a week when Yip Yip is open</span></label>`;
-
-    return `${pageHead('Problems', 'Things you are living with, keeping an eye on, or have fixed.', btn('New problem', 'problem:add', { cls: 'primary', icon: 'plus' }))}
-      ${active.length ? active.map(problemCard).join('') : empty('No open problems. If something starts acting up, add it here and log what you see.')}
-      ${recalls}
-      ${known}
-      ${autoLine}
-      ${resolved.length ? `<section class="group"><h2>Resolved <span class="count">${resolved.length}</span></h2>${resolved.map(problemCard).join('')}</section>` : ''}`;
+        : empty('Nothing loaded yet. “Check for updates” brings in NHTSA’s defect investigations and Honda’s service bulletins for this model.');
+    return `${head}${tabs}${known}${autoLine}`;
   };
 
   /* =====================================================================
@@ -743,7 +760,7 @@
     return `${head}${stats}
       ${card('Odometer over time', mileageChart(r, odo))}
       ${card('Readings', table)}
-      ${ways ? card('Ways to keep the odometer current', `<ul class="ways">${ways}</ul>`) : ''}`;
+      ${ways ? foldCard('Ways to keep the odometer current', `<ul class="ways">${ways}</ul>`) : ''}`;
   };
 
   /* =====================================================================
@@ -814,7 +831,7 @@
       ? `<details class="card fold"><summary><h2>${icon('alert')}If something happens on the road</h2></summary><ol class="steps">${steps.map((t) => `<li>${esc(t)}</li>`).join('')}</ol></details>`
       : '';
 
-    return `${pageHead('Insurance', 'Your card and who to call, plus a record of anything that has happened.', btn(has ? 'Edit insurance' : 'Add insurance', 'insurance:edit', { icon: 'edit' }) + `<a class="btn" href="#/glovebox">${icon('printer')}<span>Glovebox card</span></a>` + btn('Add an incident', 'incident:add', { cls: 'primary', icon: 'plus' }))}
+    return `${pageHead('Insurance', 'Your card and who to call, plus a record of anything that has happened.', btn(has ? 'Edit insurance' : 'Add insurance', 'insurance:edit', { icon: 'edit' }) + `<a class="btn" href="#/glovebox">${icon('printer')}<span>Glovebox card</span></a>`)}
       <div class="cols wide-left">
         <div class="stack">
           ${idCard}
@@ -825,7 +842,7 @@
         </div>
       </div>
       ${checklist}
-      ${card('Incidents', incList, { actions: btn('Add', 'incident:add', { cls: 'small', icon: 'plus' }) })}`;
+      ${card('Incidents', incList, { actions: btn('Add an incident', 'incident:add', { cls: 'small primary', icon: 'plus' }) })}`;
   };
 
   /* =====================================================================
@@ -859,6 +876,22 @@
 
     return `${pageHead('Manuals and resources', `The owner's manual, how-to guides and your own PDFs, in one place.`, btn('Add a link', 'resource:add', { icon: 'link' }) + btn('Add a PDF or photo', 'resource:file', { cls: 'primary', icon: 'upload' }))}
       ${groups.length ? groups.map((g) => card(g.name, `<ul class="resources">${g.rows.map(row).join('')}</ul>`)).join('') : empty('No resources yet.')}`;
+  };
+
+  /* =====================================================================
+     MORE (the screens that do not fit in the phone's tab bar)
+     ===================================================================== */
+  V.more = function () {
+    const links = YY.NAV.filter((n) => n.more)
+      .map(
+        (n) => `<li><a class="more-link" href="#/${n.id}">
+          <span class="more-ic">${icon(n.icon)}</span>
+          <span class="more-main"><strong>${esc(n.label())}</strong><small>${esc(n.hint)}</small></span>
+          ${icon('chevron')}
+        </a></li>`
+      )
+      .join('');
+    return `${pageHead('More')}<ul class="more-list">${links}</ul>${savedNote()}`;
   };
 
   /* =====================================================================

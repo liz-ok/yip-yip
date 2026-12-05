@@ -17,7 +17,7 @@
   const YY = (window.YY = window.YY || {});
 
   YY.seed = {
-    seedVersion: 1,
+    seedVersion: 2,
 
     car: {
       nickname: 'Appa',
@@ -108,7 +108,8 @@
       { id: 'seed-transfer', title: 'Transfer case fluid', code: 'Minder 3', everyMiles: 30000, notes: 'Honda HGO-1, 0.45 qt. Done together with the transmission fluid.', enabled: true },
       { id: 'seed-reardiff', title: 'Rear differential fluid', code: 'Minder 6', everyMiles: 30000, notes: 'Honda Dual Pump Fluid II, 1.92 qt, with the air-bleed step from bulletin 24-048. The Minder often asks for this sooner, around 15,000 mi.', enabled: true },
       { id: 'seed-brakefluid', title: 'Brake fluid', code: 'Every 3 years', everyMonths: 36, notes: 'Honda Heavy Duty DOT 3. By time, whatever the Minder says (owner’s manual).', enabled: true },
-      { id: 'seed-timing', title: 'Timing belt, water pump check, spark plugs, valves', code: 'Minder 4', everyMiles: 105000, everyMonths: 84, firstMiles: 105000, firstMonths: 84, category: 'maintenance', notes: 'The big one: typically 100,000 to 105,000 mi or 7 years, and 60,000 mi if the car lives in extreme heat or cold or tows. If the belt fails the engine can be badly damaged, so do not stretch it. Recall 19V-298 replaced some early 2018 belts; a dealer can tell you whether Appa’s was one.', enabled: true },
+      { id: 'seed-timing', title: 'Timing belt and water pump', code: 'Minder 4', everyMiles: 105000, everyMonths: 84, firstMiles: 105000, firstMonths: 84, category: 'maintenance', notes: 'The big one: typically 100,000 to 105,000 mi or 7 years, and 60,000 mi if the car lives in extreme heat or cold or tows. Honda’s schedule has the water pump inspected and the valve clearance checked at the same visit; many shops replace the pump and tensioner while they are in there. If the belt fails the engine can be badly damaged, so do not stretch it. Recall 19V-298 replaced some early 2018 belts; a dealer can tell you whether Appa’s was one.', enabled: true },
+      { id: 'seed-plugs', title: 'Spark plugs', code: 'Minder 4', everyMiles: 105000, everyMonths: 84, firstMiles: 105000, firstMonths: 84, category: 'maintenance', notes: 'Six NGK DILZKR7B11G iridium plugs. Honda lists them in the same Minder 4 service as the timing belt, typically 100,000 to 105,000 mi or 7 years, but they can be done on their own.', enabled: true },
       { id: 'seed-coolant', title: 'Engine coolant', code: 'Minder 5', everyMiles: 60000, everyMonths: 60, firstMiles: 120000, firstMonths: 120, notes: 'Honda Type 2 coolant. Dealer guidance: first change around 120,000 mi or 10 years, then every 60,000 mi or 5 years.', enabled: true },
       { id: 'seed-wipers', title: 'Wiper blades', code: '', everyMonths: 12, notes: 'The manual says to check them every 6 months.', enabled: true },
       { id: 'seed-battery', title: '12V battery test', code: '', everyMonths: 12, category: 'inspection', notes: 'Most parts stores test for free. Batteries usually last 3 to 5 years.', enabled: true },

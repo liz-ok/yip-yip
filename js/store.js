@@ -39,6 +39,15 @@
     }
 
     if ((s.seedVersion || 0) < seed.seedVersion) {
+      if ((s.seedVersion || 0) < 2) {
+        // v2: spark plugs became their own reminder. Rename the old combined one unless you had reworded it.
+        const old = s.schedule.find((x) => x.id === 'seed-timing');
+        const now = seed.schedule.find((x) => x.id === 'seed-timing');
+        if (old && now && old.title === 'Timing belt, water pump check, spark plugs, valves') {
+          old.title = now.title;
+          if (/^The big one: typically/.test(old.notes || '')) old.notes = now.notes;
+        }
+      }
       const gone = new Set(s.removedSeedIds);
       const addMissing = (mine, theirs) => {
         const have = new Set(mine.map((x) => x.id));
@@ -331,10 +340,10 @@
   calc.serviceType = (v) => YY.SERVICE_TYPES.find((t) => t.value === v) || YY.SERVICE_TYPES[YY.SERVICE_TYPES.length - 1];
 
   YY.EVENT_TYPES = [
-    { value: 'light_on', label: 'Warning light came on', icon: 'alert', tone: 'bad' },
-    { value: 'light_off', label: 'Light went off', icon: 'check', tone: 'ok' },
-    { value: 'symptom', label: 'Symptom noticed', icon: 'eye', tone: 'warn' },
-    { value: 'measure', label: 'Measure taken', icon: 'wrench', tone: 'info' },
+    { value: 'light_on', label: 'Warning light came on', short: 'Light on', icon: 'alert', tone: 'bad' },
+    { value: 'light_off', label: 'Light went off', short: 'Light off', icon: 'check', tone: 'ok' },
+    { value: 'symptom', label: 'Symptom noticed', short: 'Symptom', icon: 'eye', tone: 'warn' },
+    { value: 'measure', label: 'Measure taken', short: 'Measure', icon: 'wrench', tone: 'info' },
     { value: 'scan', label: 'Code scan or reading', icon: 'gauge', tone: 'info' },
     { value: 'shop', label: 'Shop visit or quote', icon: 'user', tone: 'info' },
     { value: 'note', label: 'Note', icon: 'note', tone: 'muted' },
